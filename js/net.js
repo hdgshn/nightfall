@@ -54,47 +54,82 @@ export class Net {
     this._open();
   }
 
+  // Two brokers are opened at the same time and whichever handshake finishes
+  // first wins. A cold EMQX handshake from some networks takes ten seconds or
+  // more, and a player staring at CREATE ROOM cannot tell that from broken.
   _open() {
-    if (this.ws) { try { this.ws.close(); } catch (e) { } this.ws = null; }
-    const url = OVERRIDE || BROKERS[this._broker % BROKERS.length];
+    this._closeAll();
+    const urls = OVERRIDE
+      ? [OVERRIDE]
+      : [BROKERS[this._broker % BROKERS.length], BROKERS[(this._broker + 1) % BROKERS.length]];
     this._setStatus(this._try ? 'reconnecting' : 'connecting');
-    let ws;
-    step('open ' + url);
-    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { step('ctor throw ' + e.message); this._retry(); return; }
-    this.ws = ws;
-    this._buf = new Uint8Array(0);
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = () => {
-      clearTimeout(this._openT);
-      step('onopen');
-      const cid = 'nf-' + this.id + '-' + Math.random().toString(36).slice(2, 6);
-      const body = [...mstr('MQTT'), 4, 0x02, 0, 60, ...mstr(cid)];
-      ws.send(pkt(1, 0, body));
-      this._setStatus('connected');
-      this._try = 0;
-      for (const leaf of ['state', 'chat', 'signal', 'presence']) this._sub(this.topic(leaf));
-      step('subscribed ' + this.topic('state'));
-      this.announce();
-      clearInterval(this._ping);
-      this._ping = setInterval(() => { try { ws.send(new Uint8Array([0xC0, 0x00])); } catch (e) { } }, 20000);
-      clearInterval(this._pres);
-      this._pres = setInterval(() => this.announce(), 3000);
-      clearInterval(this._sweep);
-      this._sweep = setInterval(() => this._sweepPeers(), 4000);
-    };
-    ws.onmessage = (ev) => this._onData(new Uint8Array(ev.data));
-    // a socket that never opens stays in CONNECTING forever: give up and retry
-    clearTimeout(this._openT);
-    this._openT = setTimeout(() => {
-      if (this.ws === ws && ws.readyState !== 1) { try { ws.close(); } catch (e) { } this.ws = null; if (this._want) this._retry(); }
-    }, 8000);
-    ws.onerror = () => { step('onerror'); this._setStatus('error'); };
-    ws.onclose = (ev) => {
-      step('onclose ' + (ev && ev.code));
-      clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
+    const race = { done: false, socks: [] };
+    this._race = race;
+    const giveUp = () => {
+      if (race.done) return;
+      race.done = true;
+      for (const s of race.socks) { try { s.close(); } catch (e) { } }
+      race.socks = [];
       this.ws = null;
+      step('open timeout');
       if (this._want) this._retry();
     };
+    for (const url of urls) {
+      let ws;
+      step('open ' + url);
+      try { ws = new WebSocket(url, 'mqtt'); } catch (e) { step('ctor throw'); continue; }
+      ws.binaryType = 'arraybuffer';
+      race.socks.push(ws);
+      ws.onopen = () => {
+        if (race.done) { try { ws.close(); } catch (e) { } return; }
+        race.done = true;
+        clearTimeout(this._openT);
+        for (const s of race.socks) if (s !== ws) { try { s.close(); } catch (e) { } }
+        race.socks = [];
+        step('onopen ' + url.replace('wss://', '').split('/')[0]);
+        this._live(ws);
+      };
+      ws.onmessage = (ev) => { if (this.ws === ws) this._onData(new Uint8Array(ev.data)); };
+      ws.onerror = () => { step('onerror'); };
+      ws.onclose = (ev) => {
+        if (this.ws !== ws) return;
+        step('onclose ' + (ev && ev.code));
+        clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
+        this.ws = null;
+        if (this._want) this._retry();
+      };
+    }
+    clearTimeout(this._openT);
+    this._openT = setTimeout(giveUp, 3500);
+  }
+
+  _live(ws) {
+    this.ws = ws;
+    this._buf = new Uint8Array(0);
+    const cid = 'nf-' + this.id + '-' + Math.random().toString(36).slice(2, 6);
+    const body = [...mstr('MQTT'), 4, 0x02, 0, 60, ...mstr(cid)];
+    try { ws.send(pkt(1, 0, body)); } catch (e) { }
+    this._setStatus('connected');
+    this._try = 0;
+    for (const leaf of ['state', 'chat', 'signal', 'presence']) this._sub(this.topic(leaf));
+    step('subscribed ' + this.topic('state'));
+    this.announce();
+    clearInterval(this._ping);
+    this._ping = setInterval(() => { try { ws.send(new Uint8Array([0xC0, 0x00])); } catch (e) { } }, 20000);
+    clearInterval(this._pres);
+    this._pres = setInterval(() => this.announce(), 3000);
+    clearInterval(this._sweep);
+    this._sweep = setInterval(() => this._sweepPeers(), 4000);
+  }
+
+  _closeAll() {
+    clearTimeout(this._openT);
+    if (this._race) {
+      this._race.done = true;
+      for (const s of this._race.socks) { try { s.close(); } catch (e) { } }
+      this._race.socks = [];
+    }
+    if (this.ws) { try { this.ws.close(); } catch (e) { } this.ws = null; }
   }
 
   _retry() {
@@ -194,8 +229,8 @@ export class Net {
     clearTimeout(this._retryT);
     clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
     try { this._pub(this.topic('state'), { room: this.code, from: this.id, t: 'bye' }); } catch (e) { }
-    try { if (this.ws) this.ws.close(); } catch (e) { }
-    this.ws = null; this.peers.clear(); this._setStatus('offline');
+    this._closeAll();
+    this.peers.clear(); this._setStatus('offline');
   }
 }
 

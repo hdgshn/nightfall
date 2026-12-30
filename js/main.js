@@ -1,15 +1,15 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=8';
-import { Player } from './player.js?v=8';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=8';
-import { Enemies } from './enemies.js?v=8';
-import { Audio } from './audio.js?v=8';
-import { Vehicle } from './vehicle.js?v=8';
-import { UI } from './ui.js?v=8';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=8';
-import { Net, newRoomCode, newSecret } from './net.js?v=8';
-import { Remotes } from './remote.js?v=8';
+import { World, CITY } from './world.js?v=9';
+import { Player } from './player.js?v=9';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=9';
+import { Enemies } from './enemies.js?v=9';
+import { Audio } from './audio.js?v=9';
+import { Vehicle } from './vehicle.js?v=9';
+import { UI } from './ui.js?v=9';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=9';
+import { Net, newRoomCode, newSecret } from './net.js?v=9';
+import { Remotes } from './remote.js?v=9';
 
 class Game {
   constructor() {
@@ -340,7 +340,18 @@ class Game {
   }
   _lobbyStatus() {
     const el = document.getElementById('lob-status');
-    if (el) el.textContent = (this.net.status || 'offline').toUpperCase();
+    if (!el) return;
+    const st = this.net.status || 'offline';
+    const code = (this.online && this.online.code) || '';
+    const map = {
+      connecting: 'CONNECTING TO ROOM SERVER',
+      connected: code ? 'ROOM ' + code + ' READY' : 'READY',
+      reconnecting: 'CONNECTION LOST - RECONNECTING',
+      error: 'CONNECTING TO ROOM SERVER',
+      offline: 'OFFLINE',
+      'no-secret': 'ROOM LINK IS INCOMPLETE',
+    };
+    el.textContent = map[st] || st.toUpperCase();
   }
   _lobbyRender(list) {
     const el = document.getElementById('lob-list');
@@ -428,8 +439,12 @@ class Game {
     try { localStorage.setItem('nightfall.name', name); } catch (e) { }
     const code = newRoomCode();
     const secret = newSecret();
-    await this._joinNet(code, secret, name, true);
     const show = document.getElementById('lob-show');
+    if (show) {
+      show.classList.remove('hidden');
+      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">JOINING - SHARE THIS CODE NOW</span>';
+    }
+    await this._joinNet(code, secret, name, true);
     if (show) {
       show.classList.remove('hidden');
       show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">JOIN CODE <b>' + code + '-' + secret + '</b></span><br>' +
