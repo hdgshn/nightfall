@@ -1,17 +1,17 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=16';
-import { Player } from './player.js?v=16';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=16';
-import { Enemies } from './enemies.js?v=16';
-import { Audio } from './audio.js?v=16';
-import { Vehicle } from './vehicle.js?v=16';
-import { UI } from './ui.js?v=16';
+import { World, CITY } from './world.js?v=17';
+import { Player } from './player.js?v=17';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=17';
+import { Enemies } from './enemies.js?v=17';
+import { Audio } from './audio.js?v=17';
+import { Vehicle } from './vehicle.js?v=17';
+import { UI } from './ui.js?v=17';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v16';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=16';
-import { Net, newRoomCode, newSecret } from './net.js?v=16';
-import { Remotes } from './remote.js?v=16';
+export const BUILD = 'v17';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=17';
+import { Net, newRoomCode, newSecret } from './net.js?v=17';
+import { Remotes } from './remote.js?v=17';
 
 class Game {
   constructor() {
@@ -726,9 +726,16 @@ if (location.search.includes('test=')) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   (async () => {
     while (game.state === 'boot') await wait(150);
+    const _menuQ = new URLSearchParams(location.search).get('menu');
+    if (_menuQ) {
+      document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+      game.ui.show(_menuQ);
+      return;
+    }
     if (new URLSearchParams(location.search).has('lob')) {
       document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
       game.ui.show('lobby');
+      game._lobMeta();
       game._lobRoomLines('8VCW', 'gvda4kw6');
       const st = document.getElementById('lob-status');
       if (st) st.textContent = 'ROOM 8VCW READY';
