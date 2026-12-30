@@ -207,7 +207,7 @@ export class Weapons {
       const dir = new THREE.Vector3().subVectors(b, a);
       const len = dir.length();
       if (len < 1e-4) return null;
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 14, 1, false), mat);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 16, 1, true), mat);
       mesh.position.copy(a).addScaledVector(dir, 0.5);
       mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
       parent.add(mesh);
@@ -268,7 +268,7 @@ export class Weapons {
     const limb = (a, b, r1, r2, mat) => {
       const dir = new THREE.Vector3().subVectors(b, a);
       const len = dir.length();
-      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 14, 1, false), mat);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 16, 1, false), mat);
       mesh.position.copy(a).addScaledVector(dir, 0.5);
       mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
       g.add(mesh);
@@ -278,12 +278,25 @@ export class Weapons {
       const hip = V(0.115 * sgn, 0.97, 0.060);
       const knee = V(0.150 * sgn, 0.50, -0.150);
       const ankle = V(0.150 * sgn, 0.12, -0.330);
-      limb(hip, knee, 0.078, 0.062, trouser);
-      limb(knee, ankle, 0.062, 0.047, trouser2);
-      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), trouser2);
+      limb(hip, knee, 0.086, 0.064, trouser);
+      limb(knee, ankle, 0.062, 0.040, trouser2);
+      // joints: a knee that reads as a knee, not the flat cap of a tube
+      const hipBall = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 12), trouser);
+      hipBall.position.copy(hip);
+      hipBall.scale.set(1, 1.1, 1);
+      g.add(hipBall);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 12), trouser2);
       kneePad.position.copy(knee);
-      kneePad.scale.set(1.05, 0.8, 1.05);
+      kneePad.scale.set(1.0, 0.85, 1.0);
       g.add(kneePad);
+      const ankleBall = new THREE.Mesh(new THREE.SphereGeometry(0.046, 14, 10), trouser2);
+      ankleBall.position.copy(ankle);
+      ankleBall.scale.set(1, 0.8, 1);
+      g.add(ankleBall);
+      // a cuff where the trouser meets the boot
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.075, 16, 1, true), trouser);
+      cuff.position.set(ankle.x, ankle.y + 0.055, ankle.z - 0.004);
+      g.add(cuff);
       // boot: ankle collar the trouser tucks into, shaft narrowing down to the
       // instep, then a foot that is longer forward than it is wide, toe box, sole
       const bt = new THREE.Group();
@@ -296,12 +309,12 @@ export class Weapons {
         bt.add(m);
         return m;
       };
-      add(new THREE.BoxGeometry(0.082, 0.064, 0.104), boot, 0, 0.262, -0.004);
+      add(new THREE.BoxGeometry(0.092, 0.070, 0.112), boot, 0, 0.258, -0.004);
       add(new THREE.BoxGeometry(0.090, 0.100, 0.118), boot, 0, 0.186, -0.014);
       add(new THREE.BoxGeometry(0.096, 0.080, 0.136), boot, 0, 0.104, -0.026);
-      add(new THREE.BoxGeometry(0.100, 0.062, 0.235), boot, 0, 0.050, -0.120);
-      add(new THREE.BoxGeometry(0.090, 0.050, 0.062), boot, 0, 0.042, -0.256, -0.12);
-      add(new THREE.BoxGeometry(0.106, 0.026, 0.268), sole, 0, 0.015, -0.122);
+      add(new THREE.BoxGeometry(0.116, 0.078, 0.250), boot, 0, 0.054, -0.118);
+      add(new THREE.BoxGeometry(0.106, 0.062, 0.070), boot, 0, 0.046, -0.262, -0.14);
+      add(new THREE.BoxGeometry(0.122, 0.030, 0.286), sole, 0, 0.016, -0.120);
       add(new THREE.BoxGeometry(0.100, 0.042, 0.086), sole, 0, 0.028, 0.014);
       g.add(bt);
     }
@@ -685,7 +698,7 @@ export class Weapons {
     // 0.6 at full aim and the eye sits EYE metres behind the notch, so the rear
     // of the gun falls behind the view-model near plane instead of filling the
     // frame as a plank.
-    const aimK = 1 - 0.4 * s.ads;
+    const aimK = 1 - 0.25 * s.ads;   // 0.75 at full aim: reads as a rifle, still clipped behind the near plane
     if (rig.sight && !def.scope) {
       const EYE = 0.250;
       ads.pos.set(-aimK * rig.sight.x, -aimK * rig.sight.y, -EYE - aimK * rig.sight.zNotch);
