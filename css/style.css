@@ -264,6 +264,9 @@ html[dir=rtl] .cred-author{align-items:flex-end}
 /* ---------- pause button + pause panel (phone-first, inside the safe area) ---------- */
 .pause-btn{position:absolute;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   width:44px;height:44px;padding:0;cursor:pointer;
+  /* #hud is pointer-events:none, so the button has to opt back in or the tap
+     falls straight through to the canvas and the button is dead */
+  pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
   top:calc(10px + env(safe-area-inset-top));inset-inline-end:calc(10px + env(safe-area-inset-right));
   background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.28);border-radius:10px;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
