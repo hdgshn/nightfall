@@ -1,6 +1,7 @@
 // NIGHTFALL — weapons: models, viewmodel animation, hitscan, effects
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, lerp, rand, pick } from './utils.js';
 import { muzzleTexture, smokeTexture, holeTexture, bloodTexture, glowTexture, flashTexture } from './textures.js';
 
@@ -66,6 +67,7 @@ export class Effects {
   }
 
   update(dt) {
+    if (this.fpMixer) this.fpMixer.update(dt);
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const o = this.sparks[i];
       o.t += dt;
@@ -153,13 +155,16 @@ export class Weapons {
     this.onHit = onHit || (() => {});
     this.scene = new THREE.Scene();          // separate view-model scene
     this.vmCam = new THREE.PerspectiveCamera(55, 1, 0.01, 12);
-    this.scene.add(new THREE.HemisphereLight(0xb9d3ee, 0x2a2320, 1.5));
-    const key = new THREE.DirectionalLight(0xffd7b0, 2.4);
+    this.scene.add(new THREE.HemisphereLight(0xb9d3ee, 0x2a2320, 2.4));
+    const key = new THREE.DirectionalLight(0xffd7b0, 3.1);
     key.position.set(-1, 2, 1.5);
     this.scene.add(key);
     const rim = new THREE.DirectionalLight(0x7fb0ff, 1.2);
     rim.position.set(2, 1, -1.5);
     this.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0xfff0dd, 1.1);
+    fill.position.set(0.6, 0.4, 2.0);
+    this.scene.add(fill);
 
     this.loader = new GLTFLoader();
     this.models = {};
@@ -180,6 +185,112 @@ export class Weapons {
     this.enabled = false;
     this.raycaster = new THREE.Raycaster();
     this._tmp = new THREE.Vector3();
+  }
+
+  _buildArms(rig) {
+    const mk = (c, r, mt) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt === undefined ? 0.03 : mt });
+    const glove = mk(0x2e2e33, 0.9), glove2 = mk(0x55555e, 0.8), sleeve = mk(0x24262b, 0.96), cuff = mk(0x121214, 0.9);
+    const g = new THREE.Group();
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    // view-model rifle is drawn ~0.62 m long, so arms are built at that same
+    // reduced scale: each arm is its own group, scaled about the hand contact
+    // point so the hand stays on the weapon while palm and forearm stay in
+    // proportion with the rifle.
+    const AS = 0.72;
+
+    const limb = (parent, a, b, r1, r2, mat) => {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      if (len < 1e-4) return null;
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 14, 1, false), mat);
+      mesh.position.copy(a).addScaledVector(dir, 0.5);
+      mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
+      parent.add(mesh);
+      return mesh;
+    };
+
+    const arm = (hand, elbow, fwd, up, side, extra) => {
+      const grp = new THREE.Group();
+      grp.position.copy(hand);
+      grp.scale.setScalar(AS);
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.062, 4, 12), glove);
+      palm.scale.set(1.0, 1.0, 0.66);
+      palm.rotation.x = Math.PI / 2;
+      palm.position.set(side * 0.004, 0, 0);
+      grp.add(palm);
+      for (let i = 0; i < 4; i++) {
+        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.036, 3, 8), glove2);
+        f.position.set(side * 0.004 + (i - 1.5) * 0.0175, 0.003, -0.046);
+        f.rotation.x = Math.PI / 2;
+        grp.add(f);
+      }
+      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.030, 3, 8), glove2);
+      th.position.set(-0.029 * side, 0.014, -0.008);
+      th.rotation.set(0.55, 0, 0.7 * side);
+      grp.add(th);
+      const le = elbow.clone().sub(hand).divideScalar(AS);
+      const c1 = le.clone().multiplyScalar(0.20);
+      limb(grp, V(0, 0, 0), c1, 0.022, 0.024, cuff);
+      limb(grp, c1, le, 0.024, 0.030, sleeve);
+      grp.name = 'arm';
+      const mm = new THREE.Matrix4().lookAt(V(0, 0, 0), fwd.clone().normalize(), up.clone().normalize());
+      grp.quaternion.setFromRotationMatrix(mm);
+      grp.scale.setScalar(AS);
+      g.add(grp);
+      return grp;
+    };
+
+    // right hand on the pistol grip, left on the handguard (pivot space: -Z is the muzzle)
+    arm(V(0.030, -0.020, 0.105), V(0.150, -0.640, 0.090), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
+    arm(V(-0.014, 0.004, -0.098), V(-0.105, -0.620, -0.150), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+    rig.pivot.add(g);
+    rig.arms = g;
+    return g;
+  }
+
+  async _loadFpBody() {
+    if (this._bodyTried) return;
+    this._bodyTried = true;
+    try {
+      const g = await this.loader.loadAsync('assets/models/player_swat.glb');
+      const body = skClone(g.scene);
+      body.traverse(o => {
+        if (o.isMesh || o.isSkinnedMesh) { o.frustumCulled = false; if (/head|visor/i.test(o.name)) o.visible = false; }
+      });
+      const grp = new THREE.Group();
+      grp.add(body);
+      grp.position.set(0.03, -1.50, 0.18);
+      grp.rotation.y = Math.PI;
+      grp.position.set(0, 0, 0);
+      grp.rotation.y = Math.PI;
+      this.scene.add(grp);
+      this.fpBody = grp;
+      if (g.animations && g.animations.length) {
+        this.fpMixer = new THREE.AnimationMixer(body);
+        const clip = g.animations.find(a => /Idle_Gun$/.test(a.name)) || g.animations.find(a => /Idle_Gun/.test(a.name)) || g.animations[0];
+        this.fpMixer.clipAction(clip).play();
+        this.fpClipName = clip.name;
+        this.fpMixer.update(0.12);
+      }
+      // align the posed forearms to the rifle: right hand on the grip, left on the handguard
+      const findBone = (re) => { let hit = null; body.traverse(o => { if (!hit && re.test(o.name)) hit = o; }); return hit; };
+      const armR = findBone(/LowerArm[._]?R/i), armL = findBone(/LowerArm[._]?L/i);
+      if (armR && armL) {
+        grp.updateMatrixWorld(true);
+        const vR = armR.getWorldPosition(new THREE.Vector3());
+        const vL = armL.getWorldPosition(new THREE.Vector3());
+        const grip = new THREE.Vector3(0.148, -0.170, -0.42);
+        const hand = new THREE.Vector3(0.060, -0.120, -0.70);
+        const want = grip.distanceTo(hand);
+        const have = vR.distanceTo(vL) || 0.33;
+        const s = want / have;
+        grp.scale.setScalar(s);
+        grp.position.copy(grip).sub(vR.multiplyScalar(s));
+        grp.visible = false; // parked: needs purpose-built arms, rig torso blocks the view
+        this.fpAlign = { span: +have.toFixed(3), scale: +s.toFixed(3) };
+      } else { grp.visible = false; }
+    } catch (e) { this.fpBody = null; }
   }
 
   async load(onProgress) {
@@ -224,8 +335,8 @@ export class Weapons {
             const c = m.color ? m.color.clone() : new THREE.Color(0x555555);
             const lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
             // dark parts -> steel, mid warm parts -> wood / polymer
-            if (lum < 0.10) { m.color.setRGB(0.16, 0.17, 0.18); m.metalness = 0.85; m.roughness = 0.42; }
-            else if (lum > 0.28 && c.r > c.b * 1.2) { m.color.setRGB(0.40, 0.24, 0.13); m.metalness = 0.08; m.roughness = 0.55; }
+            if (lum < 0.10) { m.color.setRGB(0.21, 0.22, 0.23); m.metalness = 0.85; m.roughness = 0.42; }
+            else if (lum > 0.28 && c.r > c.b * 1.2) { m.color.setRGB(0.56, 0.34, 0.17); m.metalness = 0.08; m.roughness = 0.55; }
             else { m.color.setRGB(0.22, 0.23, 0.24); m.metalness = 0.72; m.roughness = 0.40; }
             m.envMapIntensity = 1.0;
             m.needsUpdate = true;
@@ -243,9 +354,11 @@ export class Weapons {
       base.add(mz);
       this.rigs[k].muzzle = mz;
       this.rigs[k].len = shifted.max.z - shifted.min.z;
+      this._buildArms(this.rigs[k]);
       onProgress && onProgress((i + 1) / keys.length, def.name);
     }
     this.select('akm', true);
+    await this._loadFpBody();
     this.enabled = true;
   }
 
@@ -406,12 +519,12 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.185, -0.150, -0.52),
-      rot: new THREE.Euler(0.030, -0.070, 0.020),
+      pos: new THREE.Vector3(0.060, -0.150, -0.68),
+      rot: new THREE.Euler(0.055, 0.290, -0.055),
     };
     const ads = {
-      pos: new THREE.Vector3(0.0, -0.078, -0.46),
-      rot: new THREE.Euler(0.0, 0.0, 0.0),
+      pos: new THREE.Vector3(0.0, -0.072, -0.50),
+      rot: new THREE.Euler(0.0, 0.020, 0.0),
     };
     if (def.id === 'sniper') {
       hip.pos.set(0.185, -0.155, -0.53);
@@ -420,6 +533,12 @@ export class Weapons {
     if (def.id === 'shotgun') {
       hip.pos.set(0.185, -0.152, -0.52);
       ads.pos.set(0.0, -0.080, -0.46);
+    }
+    // keep the gun inside the frame on tall phone screens (narrow aspect)
+    {
+      const halfW = Math.abs(hip.pos.z) * Math.tan((this.vmCam.fov * Math.PI / 180) / 2) * this.vmCam.aspect;
+      const maxX = Math.max(0.030, halfW - 0.095);
+      if (hip.pos.x > maxX) hip.pos.x = maxX;
     }
     // reload dip
     const reloadK = s.reloading ? Math.sin(clamp(s.reloadT / s.reloadDur, 0, 1) * Math.PI) : 0;
