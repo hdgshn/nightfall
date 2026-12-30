@@ -15,7 +15,7 @@ export class UI {
     this.input = {
       keys: {}, moveX: 0, moveZ: 0, touchActive: false, lookDX: 0, lookDY: 0,
       fire: false, aim: false, jump: false, crouch: false, sprint: false, reload: false, swap: false,
-      touchSens: 1,
+      touchSens: 1, car: false,
     };
     this.settings = this._loadSettings();
     if (window.NFI18N) window.NFI18N.setLang(window.NFI18N.detect());
@@ -229,6 +229,7 @@ export class UI {
     hold($('t-crouch'), () => { inp.crouch = !inp.crouch; }, null);
     hold($('t-swap'), () => { inp.swap = true; }, null);
     hold($('t-sprint'), () => { inp.sprint = !inp.sprint; }, null);
+    hold($('t-car'), () => { inp.car = true; }, null);
   }
 
   // ---------- desktop ----------

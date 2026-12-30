@@ -218,6 +218,10 @@ html[dir=rtl] .cred-author{align-items:flex-end}
 .tbtn#t-crouch{right:24px;bottom:208px;width:52px;height:52px;font-size:9px}
 .tbtn#t-swap{right:214px;bottom:88px;width:52px;height:52px;font-size:9px}
 .tbtn#t-sprint{right:96px;bottom:210px;width:52px;height:52px;font-size:9px}
+/* get in / get out: only shown when a car is in reach or while driving */
+.tbtn#t-car{right:24px;bottom:272px;width:58px;height:58px;font-size:9px;display:none;
+  border-color:rgba(255,106,26,.85);background:rgba(255,106,26,.26);box-shadow:0 0 18px rgba(255,106,26,.4)}
+.tbtn#t-car.show{display:flex}
 #rotate-hint{position:fixed;inset:0;z-index:60;background:#05070a;color:#fff;display:flex;align-items:center;
   justify-content:center;font-family:var(--disp);letter-spacing:.2em;font-size:14px;text-align:center;padding:30px}
 
@@ -259,6 +263,7 @@ html[dir=rtl] .cred-author{align-items:flex-end}
   .tbtn#t-crouch{width:46px;height:46px;right:20px;bottom:176px}
   .tbtn#t-swap{width:46px;height:46px;right:182px;bottom:74px}
   .tbtn#t-sprint{width:46px;height:46px;right:82px;bottom:178px}
+  .tbtn#t-car{width:50px;height:50px;right:18px;bottom:232px}
 }
 
 /* ---------- pause button + pause panel (phone-first, inside the safe area) ---------- */

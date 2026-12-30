@@ -649,6 +649,7 @@ export class World {
       mesh.userData.burnt = !!burnt;
       return mesh;
     };
+    this.carTemplates = carTemplates;
     const CAR_CAP = 260;
     const addCar = (x, z, yaw, burnt) => {
       if ((this.cars ? this.cars.length : 0) >= CAR_CAP) return;
@@ -656,13 +657,17 @@ export class World {
       const L = rand(4.5, 4.85), Wd = rand(1.82, 1.95);
       const gy = this.groundHeightAt(x, z);
       if (carTemplates.length) {
-        const tpl = carTemplates[randInt(0, carTemplates.length - 1)];
-        const car = makeCar(tpl, burnt, pick(carPaint));
+        const ti = randInt(0, carTemplates.length - 1);
+        const tpl = carTemplates[ti];
+        const paint = pick(carPaint);
+        const car = makeCar(tpl, burnt, paint);
         const k = L / (4.6 * tpl.scale.x);
         car.scale.multiplyScalar(k);
         car.position.set(x, gy, z);
         car.rotation.y = yaw - Math.PI / 2 + rand(-0.05, 0.05);
         car.userData.burnt = !!burnt;
+        car.userData.paint = paint;
+        car.userData.tplIndex = ti;
         this.root.add(car);
         (this.cars || (this.cars = [])).push(car);
       }

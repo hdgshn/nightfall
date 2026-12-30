@@ -1,0 +1,221 @@
+// NIGHTFALL — drivable cars
+import * as THREE from 'three';
+import { clamp } from './utils.js';
+
+const MAX_FWD = 25;      // m/s (~90 km/h)
+const MAX_REV = 7;
+const ACCEL = 11;
+const BRAKE = 22;
+const TURN = 1.9;        // rad/s at full lock
+const RADIUS = 1.12;     // collision radius of the car body
+const WHEEL_R = 0.34;
+
+export class Vehicle {
+  constructor(world, audio) {
+    this.world = world;
+    this.audio = audio;
+    this.current = null;   // { root, wheels, pos, yaw, speed, parked, boxes }
+    this.near = null;
+    this.lastCrash = 0;
+  }
+
+  get driving() { return !!this.current; }
+
+  // closest visible parked car within maxD
+  nearest(x, z, maxD = 3.6) {
+    let best = null, bd = maxD * maxD;
+    for (const c of (this.world.cars || [])) {
+      if (!c.visible) continue;
+      const dx = c.position.x - x, dz = c.position.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bd) { bd = d2; best = c; }
+    }
+    this.near = best;
+    return best;
+  }
+
+  // Build a drivable copy of the parked car, with the wheels on their own
+  // pivots so they can roll and the front pair can steer.
+  enter(parked, player) {
+    if (this.current || !parked) return false;
+    const tpls = this.world.carTemplates || [];
+    const tpl = tpls[parked.userData.tplIndex] || tpls[0];
+    if (!tpl) return false;
+
+    const root = new THREE.Group();
+    const model = tpl.clone(true);
+    model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+    // repaint the body to match the parked car
+    const paint = parked.userData.paint;
+    if (paint != null) {
+      let body = null, bodyCount = -1;
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        if (/wheel|tyre|tire/i.test(o.name)) return;
+        const n = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+        if (n > bodyCount) { bodyCount = n; body = o; }
+      });
+      if (body && body.material) {
+        body.material = body.material.clone();
+        body.material.color = new THREE.Color(paint);
+        body.material.metalness = 0.6;
+        body.material.roughness = 0.34;
+      }
+    }
+
+    // scale to the parked car's size
+    const k = parked.scale.x / tpl.scale.x;
+    root.add(model);
+    root.scale.setScalar(k);
+    root.position.copy(parked.position);
+    root.rotation.y = parked.rotation.y;
+    root.updateMatrixWorld(true);
+
+    // group the wheel meshes into the four corners
+    const found = [];
+    const wp = new THREE.Vector3();
+    model.traverse((o) => {
+      if (!o.isMesh || !/wheel|tyre|tire/i.test(o.name)) return;
+      o.getWorldPosition(wp);
+      found.push({ mesh: o, p: wp.clone() });
+    });
+    const buckets = new Map();
+    for (const f of found) {
+      const key = `${Math.round(f.p.x * 2)},${Math.round(f.p.z * 2)}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(f);
+    }
+
+    const wheels = [];
+    if (buckets.size >= 4) {
+      for (const list of buckets.values()) {
+        const centre = new THREE.Vector3();
+        for (const f of list) centre.add(f.p);
+        centre.multiplyScalar(1 / list.length);
+        root.worldToLocal(centre);
+        const steer = new THREE.Group();
+        steer.position.copy(centre);
+        root.add(steer);
+        const roll = new THREE.Group();
+        steer.add(roll);
+        steer.updateMatrixWorld(true);
+        for (const f of list) roll.attach(f.mesh);
+        // the model's length runs along local Z; the nose is -Z
+        wheels.push({ steer, roll, front: centre.z < 0 });
+      }
+    }
+
+    // the parked car (and its collider box) gets out of the way while driving
+    parked.visible = false;
+    const saved = [];
+    const boxes = this.world.collider.boxes;
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i];
+      const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+      if (Math.hypot(cx - parked.position.x, cz - parked.position.z) < 3.2) {
+        saved.push(b); boxes.splice(i, 1);
+      }
+    }
+
+    this.world.root.add(root);
+    this.current = {
+      root, wheels, parked, boxes: saved,
+      pos: new THREE.Vector3(parked.position.x, parked.position.y, parked.position.z),
+      yaw: parked.rotation.y,
+      speed: 0,
+      steer: 0,
+    };
+
+    if (this.audio && this.audio.engineOn) this.audio.engineOn();
+    if (player) {
+      player.pos.set(this.current.pos.x, this.current.pos.y, this.current.pos.z);
+      player.vel.set(0, 0, 0);
+      player.yaw = this.current.yaw;
+      player.pitch = 0.03;
+      player.sprinting = false;
+      player.crouching = false;
+    }
+    return true;
+  }
+
+  exit(player) {
+    const v = this.current;
+    if (!v) return;
+    // step out on the driver's side (right of the car)
+    const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
+    let px = v.pos.x + rx * 2.4, pz = v.pos.z + rz * 2.4;
+    if (this.world.collider.hits(px, pz, 0.5)) { px = v.pos.x - rx * 2.4; pz = v.pos.z - rz * 2.4; }
+    if (player) {
+      player.pos.set(px, this.world.groundHeightAt(px, pz), pz);
+      player.vel.set(0, 0, 0);
+      player.yaw = v.yaw;
+    }
+    v.parked.visible = true;
+    for (const b of v.boxes) this.world.collider.boxes.push(b);
+    this.world.root.remove(v.root);
+    if (this.audio && this.audio.engineOff) this.audio.engineOff();
+    this.current = null;
+  }
+
+  // one physics step; inp is the UI input object
+  drive(dt, inp, keys = {}) {
+    const v = this.current;
+    if (!v) return;
+
+    // ---- throttle + steering from touch stick or keys ----
+    let throttle = 0, steerIn = 0;
+    if (inp.touchActive) { throttle = -clamp(inp.moveZ, -1, 1); steerIn = clamp(inp.moveX, -1, 1); }
+    else {
+      if (keys['KeyW'] || keys['ArrowUp']) throttle += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) throttle -= 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) steerIn -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) steerIn += 1;
+    }
+    if (inp.carThrottle) throttle = clamp(throttle + inp.carThrottle, -1, 1);
+
+    // ---- longitudinal ----
+    if (throttle > 0.01) v.speed += ACCEL * throttle * dt;
+    else if (throttle < -0.01) {
+      if (v.speed > 0.6) v.speed -= BRAKE * dt;          // brake first
+      else v.speed += ACCEL * 0.7 * throttle * dt;        // then reverse
+    }
+    // drag + rolling resistance
+    v.speed -= v.speed * (throttle === 0 ? 1.5 : 0.45) * dt;
+    if (Math.abs(v.speed) < 0.06 && Math.abs(throttle) < 0.01) v.speed = 0;
+    v.speed = clamp(v.speed, -MAX_REV, MAX_FWD);
+
+    // ---- steering: needs speed, reverses when reversing ----
+    v.steer += (steerIn - v.steer) * Math.min(1, dt * 8);
+    const grip = clamp(Math.abs(v.speed) / 5, 0, 1);
+    v.yaw -= v.steer * TURN * grip * dt * (v.speed < 0 ? -1 : 1);
+
+    // ---- move + collide ----
+    const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+    const step = v.speed * dt;
+    const nx = v.pos.x + fx * step, nz = v.pos.z + fz * step;
+    const blocked = (x, z) => this.world.collider.hits(x, z, RADIUS) || Math.abs(x) > 260 || Math.abs(z) > 260;
+    let crashed = false;
+    if (!blocked(nx, v.pos.z)) v.pos.x = nx; else crashed = true;
+    if (!blocked(v.pos.x, nz)) v.pos.z = nz; else crashed = true;
+    if (crashed) {
+      const hitSpeed = Math.abs(v.speed);
+      if (hitSpeed > 4 && this.audio && this.audio.impact) {
+        const now = performance.now();
+        if (now - this.lastCrash > 380) { this.lastCrash = now; this.audio.impact('metal'); }
+      }
+      v.speed *= -0.18;
+    }
+    v.pos.y = this.world.groundHeightAt(v.pos.x, v.pos.z);
+
+    // ---- push to the scene ----
+    v.root.position.copy(v.pos);
+    v.root.rotation.y = v.yaw;
+    for (const w of v.wheels) {
+      if (w.front) w.steer.rotation.y = v.steer * 0.5;
+      w.roll.rotation.x += (v.speed * dt) / WHEEL_R;
+    }
+
+    if (this.audio && this.audio.engineRev) this.audio.engineRev(clamp(Math.abs(v.speed) / MAX_FWD, 0, 1), throttle);
+  }
+}

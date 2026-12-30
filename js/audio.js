@@ -240,6 +240,40 @@ export class Audio {
   }
 
   // distant battle: called every frame with dt
+
+  // ---------- car engine ----------
+  engineOn() {
+    if (!this.ctx || this.engine) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 52;
+    const sub = ctx.createOscillator(); sub.type = 'square'; sub.frequency.value = 26;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380; lp.Q.value = 5;
+    const g = ctx.createGain(); g.gain.value = 0;
+    osc.connect(lp); sub.connect(lp); lp.connect(g); g.connect(this.master);
+    osc.start(); sub.start();
+    g.gain.setTargetAtTime(0.15, t, 0.18);
+    this.engine = { osc, sub, lp, g };
+  }
+
+  engineRev(ratio, throttle = 0) {
+    if (!this.engine || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const f = 46 + ratio * 118 + Math.max(0, throttle) * 12;
+    this.engine.osc.frequency.setTargetAtTime(f, t, 0.09);
+    this.engine.sub.frequency.setTargetAtTime(f * 0.5, t, 0.09);
+    this.engine.lp.frequency.setTargetAtTime(300 + ratio * 1250, t, 0.12);
+    this.engine.g.gain.setTargetAtTime(0.12 + ratio * 0.1, t, 0.12);
+  }
+
+  engineOff() {
+    const e = this.engine;
+    if (!e || !this.ctx) return;
+    this.engine = null;
+    const t = this.ctx.currentTime;
+    e.g.gain.setTargetAtTime(0, t, 0.1);
+    setTimeout(() => { try { e.osc.stop(); e.sub.stop(); } catch (err) { } }, 700);
+  }
+
   distantWar(dt) {
     if (!this.ready) return;
     this.lastDistant -= dt;

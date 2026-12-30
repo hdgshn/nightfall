@@ -5,6 +5,7 @@ import { Player } from './player.js';
 import { Weapons, Effects, WEAPONS } from './weapons.js';
 import { Enemies } from './enemies.js';
 import { Audio } from './audio.js';
+import { Vehicle } from './vehicle.js';
 import { UI } from './ui.js';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js';
 
@@ -21,10 +22,19 @@ class Game {
     this.deathT = 0;
     this.mmT = 0;
     this.fpsSamples = [];
+    this.vehicle = null;
+    this._noInput = {
+      keys: {}, moveX: 0, moveZ: 0, touchActive: false, lookDX: 0, lookDY: 0,
+      fire: false, aim: false, jump: false, crouch: false, sprint: false, reload: false, swap: false,
+    };
   }
 
   async init() {
     this.testMode = location.search.includes('test=');
+    const _tq = new URLSearchParams(location.search);
+    this.testCar = _tq.get('car');
+    this.harnessVehCam = _tq.get('vehcam');
+    this.testSteer = parseFloat(_tq.get('steer') || '0');
     const canvas = document.getElementById('gl');
     const touchDev = isTouch();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !touchDev, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
@@ -243,6 +253,15 @@ class Game {
       this.world.update(dt * 0.2, this.player.pos, t);
     }
 
+    if (this.harnessVehCam && this.vehicle && this.vehicle.current) {
+      const v = this.vehicle.current;
+      const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
+      const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+      const side = this.harnessVehCam === 'front' ? 2.6 : 4.6;
+      this.camera.position.set(v.pos.x + rx * side - fx * 5.6, v.pos.y + 1.35, v.pos.z + rz * side - fz * 5.6);
+      this.camera.lookAt(v.pos.x, v.pos.y + 0.55, v.pos.z);
+    }
+
     this.renderer.clear();
     if (this.debugView === 'weapon') {
       if (this.weapons.enabled) this.weapons.render(this.renderer);
@@ -267,8 +286,23 @@ class Game {
     this.player.pos.set(0, 0, 0);
   }
 
+  enterCar(parked) {
+    if (!this.vehicle || this.vehicle.driving) return;
+    if (this.vehicle.enter(parked, this.player)) {
+      if (this.weapons) this.weapons.enabled = false;
+      this.ui.input.aim = false;
+    }
+  }
+
+  exitCar() {
+    if (!this.vehicle || !this.vehicle.driving) return;
+    this.vehicle.exit(this.player);
+    if (this.weapons) this.weapons.enabled = true;
+  }
+
   updatePlaying(dt, t) {
     const inp = this.ui.input;
+    if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);
     // ---- auto quality: watch real frame time for the first few seconds and
     // settle on a level the phone can actually hold ----
     if (this.autoQ && !this.testMode) {
@@ -293,7 +327,51 @@ class Game {
     // look
     const look = this.ui.consumeLook();
     if (look.dx || look.dy) this.player.look(look.dx, look.dy, inp.touchActive ? this.ui.settings.tsens : 1);
-    this.player.update(dt, inp);
+
+    const carBtn = document.getElementById('t-car');
+    if (this.vehicle.driving) {
+      this.vehicle.drive(dt, inp, inp.keys);
+      const v = this.vehicle.current;
+      // sit the camera in the driver's seat
+      this.player.pos.set(v.pos.x, v.pos.y, v.pos.z);
+      this.player.vel.set(0, 0, 0);
+      this.player.yaw = v.yaw;
+      this.player.pitch = 0.03;
+      if (carBtn) { carBtn.classList.add('show'); carBtn.textContent = 'GET OUT'; }
+      if (inp.car) { inp.car = false; this.exitCar(); }
+    } else {
+      if (this.testCar !== null && this.testCar !== undefined) {
+        const any = this.vehicle.nearest(this.player.pos.x, this.player.pos.z, 600);
+        if (any) {
+          let err = null;
+          try { this.enterCar(any); } catch (e) { err = e; }
+          const tv = this.vehicle.current;
+          if (tv) {
+            tv.speed = parseFloat(this.testCar) || 0;
+            tv.steer = this.testSteer;
+            for (const w of tv.wheels) if (w.front) w.steer.rotation.y = this.testSteer * 0.5;
+            tv.root.position.copy(tv.pos);
+            tv.root.rotation.y = tv.yaw;
+            const dd = document.createElement('div');
+            dd.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#ff0;background:#000;font:12px monospace;padding:4px';
+            dd.textContent = 'CARD wheels=' + tv.wheels.length + ' front=' + tv.wheels.filter(w => w.front).length + ' speed=' + tv.speed.toFixed(1);
+            document.body.appendChild(dd);
+          } else {
+            const dd = document.createElement('div');
+            dd.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#f44;background:#000;font:12px monospace;padding:4px;max-width:380px;white-space:pre-wrap';
+            dd.textContent = 'CARFAIL ' + (err ? (err.message + ' @ ' + (err.stack || '').split('\n')[1]) : 'enter returned false') + ' tpls=' + (this.world.carTemplates || []).length + ' idx=' + any.userData.tplIndex;
+            document.body.appendChild(dd);
+          }
+        }
+      }
+      const near = this.vehicle.nearest(this.player.pos.x, this.player.pos.z, 3.6);
+      if (carBtn) {
+        carBtn.classList.toggle('show', !!near);
+        carBtn.textContent = 'GET IN';
+      }
+      if (inp.car) { inp.car = false; if (near) this.enterCar(near); }
+    }
+    this.player.update(dt, this.vehicle.driving ? this._noInput : inp);
     this.weapons.update(dt, inp, this.enemies);
     this.enemies.update(dt, t);
     this.world.update(dt, this.player.pos, t);
@@ -393,6 +471,46 @@ if (location.search.includes('test=')) {
         dpos.style.cssText = 'position:fixed;left:6px;bottom:120px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
         dpos.textContent = 'POS ' + [game.player.pos.x, game.player.pos.z, game.player.yaw, game.player.pitch].map(v => v.toFixed(2)).join(' ');
         document.body.appendChild(dpos);
+      }
+      const carQ = new URLSearchParams(location.search).get('car');
+      if (carQ !== null) try {
+        let best = null, bd = 1e9;
+        for (const c of (game.world.cars || [])) {
+          const d = Math.hypot(c.position.x - game.player.pos.x, c.position.z - game.player.pos.z);
+          if (d < bd) { bd = d; best = c; }
+        }
+        const dbg = document.createElement('div');
+        dbg.id = 'cardbg';
+        dbg.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#ff0;background:#000;font:11px monospace;padding:4px';
+        dbg.textContent = 'CARD tpls=' + (game.world.carTemplates || []).length + ' cars=' + (game.world.cars || []).length + ' near=' + (best ? best.userData.tplIndex : 'none');
+        document.body.appendChild(dbg);
+        if (best) {
+          game.player.pos.set(best.position.x, best.position.y, best.position.z);
+          game.enterCar(best);
+          dbg.textContent += ' entered=' + game.vehicle.driving;
+          const v = game.vehicle.current;
+          if (v) {
+            const st = parseFloat(new URLSearchParams(location.search).get('steer') || '0');
+            v.speed = parseFloat(carQ) || 0;
+            v.steer = st;
+            for (const w of v.wheels) if (w.front) w.steer.rotation.y = st * 0.5;
+            v.root.position.copy(v.pos);
+            v.root.rotation.y = v.yaw;
+            await ticks(4);
+            const dpos = document.createElement('div');
+            dpos.style.cssText = 'position:fixed;left:6px;bottom:150px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
+            dpos.textContent = 'CAR ' + [v.pos.x, v.pos.z, v.yaw, v.speed, v.wheels.length].map(n => (+n).toFixed(2)).join(' ');
+            document.body.appendChild(dpos);
+          }
+        }
+        const vc = new URLSearchParams(location.search).get('vehcam');
+        if (vc) { game.harnessVehCam = vc; await ticks(4); }
+      } catch (err) {
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:6px;bottom:150px;z-index:99999;color:#f44;background:#000;font:12px monospace;padding:6px;white-space:pre-wrap;max-width:380px';
+        d.textContent = 'CARERR ' + (err && err.message) + '\n' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n') : '');
+        document.body.appendChild(d);
+        await ticks(2);
       }
       if (location.search.includes('perf=1')) {
         const gl = game.renderer.getContext();
