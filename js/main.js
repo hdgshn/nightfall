@@ -111,15 +111,19 @@ class Game {
     this.settings = s;
     this.audio.setVolume(s.vol);
     const touchDev = isTouch();
+    // 'auto' picks the preset from the device; anything else is the player's call
+    const q = (s.quality === 'auto' || !s.quality) ? (touchDev ? 'med' : 'high') : s.quality;
+    this.quality = q;
     const pr = touchDev
-      ? (s.quality === 'low' ? 0.72 : 1)
-      : (s.quality === 'low' ? 0.85 : s.quality === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.35));
+      ? (q === 'low' ? 0.72 : q === 'high' ? Math.min(devicePixelRatio, 1.5) : 1)
+      : (q === 'low' ? 0.85 : q === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.35));
     this.renderer.setPixelRatio(pr);
     const shadows = s.shadows !== 'off';
     this.renderer.shadowMap.enabled = shadows;
     if (this.world && this.world.sun) {
       this.world.sun.castShadow = shadows;
-      const sm = touchDev ? (s.shadows === 'high' ? 1024 : 512) : (s.shadows === 'high' ? 2048 : 1024);
+      const shLevel = s.shadows === 'high' ? 'high' : s.shadows === 'off' ? 'off' : (q === 'high' ? 'high' : 'low');
+      const sm = touchDev ? (shLevel === 'high' ? 1024 : 512) : (shLevel === 'high' ? 2048 : 1024);
       this.world.sun.shadow.mapSize.set(sm, sm);
       if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; }
     }
@@ -341,9 +345,9 @@ class Game {
         const avg = this.autoQ.sum / this.autoQ.n;
         this.autoQ = null;
         const s = Object.assign({}, this.ui.settings);
-        let q = s.quality;
-        if (avg > 0.024 && q !== 'low') q = q === 'high' ? 'medium' : 'low';
-        else if (avg > 0.0175 && q === 'high') q = 'medium';
+        let q = (s.quality === 'auto' || !s.quality) ? (isTouch() ? 'med' : 'high') : s.quality;
+        if (avg > 0.024 && q !== 'low') q = q === 'high' ? 'med' : 'low';
+        else if (avg > 0.0175 && q === 'high') q = 'med';
         if (q !== s.quality) {
           s.quality = q;
           if (q === 'low' && s.shadows === 'high') s.shadows = 'low';
