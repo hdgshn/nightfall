@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v18';
+export const BUILD = 'v19';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
