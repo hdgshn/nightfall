@@ -641,7 +641,7 @@ export class Weapons {
     s.reloading = true;
     s.reloadT = 0;
     s.reloadDur = def.reloadTime;
-    this.audio.reload(def.id === 'sniper' ? 'bolt' : 'mag');
+    this.audio.reload(def.id === 'sniper' ? 'bolt' : (def.id === 'shotgun' ? 'shotgun' : 'mag'));
   }
 
   _finishReload() {
