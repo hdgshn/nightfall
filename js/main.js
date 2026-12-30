@@ -1,17 +1,17 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=17';
-import { Player } from './player.js?v=17';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=17';
-import { Enemies } from './enemies.js?v=17';
-import { Audio } from './audio.js?v=17';
-import { Vehicle } from './vehicle.js?v=17';
-import { UI } from './ui.js?v=17';
+import { World, CITY } from './world.js?v=18';
+import { Player } from './player.js?v=18';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=18';
+import { Enemies } from './enemies.js?v=18';
+import { Audio } from './audio.js?v=18';
+import { Vehicle } from './vehicle.js?v=18';
+import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v17';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=17';
-import { Net, newRoomCode, newSecret } from './net.js?v=17';
-import { Remotes } from './remote.js?v=17';
+export const BUILD = 'v18';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
+import { Net, newRoomCode, newSecret } from './net.js?v=18';
+import { Remotes } from './remote.js?v=18';
 
 class Game {
   constructor() {
