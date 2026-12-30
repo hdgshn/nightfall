@@ -26,7 +26,7 @@ export const WEAPONS = {
     id: 'shotgun', name: 'M870', type: 'PUMP SHOTGUN', model: 'assets/models/shotgun.glb',
     mag: 6, reserve: 54, rpm: 72, dmg: 19, auto: false, pellets: 9,
     spread: 0.055, adsSpread: 0.038, recoil: 0.045, recoilY: 0.01,
-    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: 0,
+    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: 0, scale: 0.86,
     desc: '12 gauge. Nine pellets, room clearing close range. Useless past 40 metres.',
     stats: { dmg: 92, rate: 26, acc: 30, mob: 72 },
   },
@@ -441,7 +441,7 @@ export class Weapons {
       // scale so the weapon is roughly 0.62 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
-      const s = 0.62 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
+      const s = (0.62 / (size.y > spanXZ * 2.5 ? spanXZ : longest)) * (def.scale || 1);
       holder.scale.setScalar(s);
       // shift in PIVOT space (after rotation and scale) so the weapon is centred
       // on the pivot in x/y with its stock at the pivot and the barrel forward.
@@ -770,7 +770,9 @@ export class Weapons {
       ads.pos.set(0.006, 0.010, -0.60);
     }
     if (def.id === 'shotgun') {
-      hip.pos.set(0.185, -0.152, -0.52);
+      // the shotgun model is long: at the shared hip height its receiver and
+      // stock sat below the bottom edge and only the barrel was on screen
+      hip.pos.set(0.170, -0.052, -0.62);
       ads.pos.set(0.006, 0.012, -0.58);
     }
     // aim pose anchored to the modelled iron sights. The view model shrinks to
