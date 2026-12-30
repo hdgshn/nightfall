@@ -53,10 +53,10 @@ export class Effects {
     const mat = new THREE.SpriteMaterial({ map: this.muzzleTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: 0xffd9a0 });
     const s = new THREE.Sprite(mat);
     s.position.copy(localPos);
-    s.scale.set(0.42, 0.42, 1);
+    s.scale.set(0.085, 0.085, 1); // view-model scale: 0.42 covered a third of the screen
     s.material.rotation = rand(0, Math.PI);
     parent.add(s);
-    const light = new THREE.PointLight(0xffb060, 8, 12, 2);
+    const light = new THREE.PointLight(0xffb060, 3.5, 7, 2);
     light.position.copy(localPos);
     parent.add(light);
     let t = 0;
