@@ -24,6 +24,7 @@ const NFI18N = (() => {
     'BEST WAVE': 'أفضل موجة',
     'BEST KILLS': 'أفضل قتل',
     'PLAYER': 'اللاعب',
+    'CREATED BY': 'من تصميم',
     'CREATED BY ENG. FADY MERZK': 'من تصميم المهندس فادي مرزق',
     'CLOSE': 'إغلاق',
     'BACK': 'رجوع',
