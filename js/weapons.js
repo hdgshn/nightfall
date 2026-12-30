@@ -251,9 +251,9 @@ export class Weapons {
       // wrist then forearm, tapering: narrow at the wrist, widest at the elbow,
       // so the arm is a limb and not a uniform stick
       limb(inner, V(0, 0, 0), c1, 0.0160, 0.0195, glove);
-      limb(inner, c1, le, 0.0280, 0.0195, sleeve);
+      limb(inner, c1, le, 0.0205, 0.0155, sleeve);
       const cdir = le.clone().normalize();
-      const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0255, 0.0225, 0.038, 14), cuff);
+      const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0200, 0.034, 14), cuff);
       cuffRing.position.copy(c1).addScaledVector(cdir, 0.006);
       cuffRing.quaternion.setFromUnitVectors(V(0, 1, 0), cdir);
       inner.add(cuffRing);
@@ -269,8 +269,30 @@ export class Weapons {
     // forearms are ~26 cm, not 80: the old elbow points put a long cylinder
     // across the frame ("a hand like an aeroplane"). They now drop down and
     // back out of the bottom of the screen within a forearm's length.
-    arm(V(0.030, -0.020, 0.105), V(0.215, -0.150, 0.255), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
-    arm(V(-0.014, 0.004, -0.098), V(-0.185, -0.140, 0.115), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
+    // hands placed from the real mesh, not eyeballed offsets: the trigger mesh
+    // gives the grip, the front meshes give the handguard. Guessed offsets kept
+    // sending the support hand off to the right because the arm group's axes are
+    // not the gun's axes.
+    rig.pivot.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(rig.pivot.matrixWorld).invert();
+    const boxOf = (test) => {
+      const b = new THREE.Box3(); let any = false;
+      rig.root.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !test(o.name || '')) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const bb = o.geometry.boundingBox.clone()
+          .applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+        b.union(bb); any = true;
+      });
+      return any ? b : null;
+    };
+    const centre = (b) => b.getCenter(new THREE.Vector3());
+    const trigB = boxOf((n) => /trigger/i.test(n));
+    const frontB = boxOf((n) => /^front/i.test(n));
+    const gripPt = trigB ? centre(trigB).add(new THREE.Vector3(0.006, -0.030, 0.028)) : V(0.030, -0.020, 0.105);
+    const hgPt = frontB ? centre(frontB).add(new THREE.Vector3(0, -0.026, 0)) : V(-0.014, 0.004, -0.098);
+    arm(gripPt, gripPt.clone().add(new THREE.Vector3(0.235, -0.190, 0.075)), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
+    arm(hgPt, hgPt.clone().add(new THREE.Vector3(-0.205, -0.175, 0.085)), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     rig.pivot.add(g);
     rig.arms = g;
@@ -699,7 +721,7 @@ export class Weapons {
 
     const hip = {
       pos: new THREE.Vector3(0.060, -0.150, -0.68),
-      rot: new THREE.Euler(0.055, 0.290, -0.055),
+      rot: new THREE.Euler(0.050, 0.345, -0.105),
     };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
