@@ -24,9 +24,11 @@
     fetch('build.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (b) {
-        if (b && b.v && b.v !== BUILD && !location.search.includes('v=' + b.v)) {
-          location.replace(location.pathname + '?v=' + encodeURIComponent(b.v) + (location.hash || ''));
-        }
+        if (!b || !b.v || b.v === BUILD) return;
+        if (location.search.includes('v=' + b.v)) return;      // already on it
+        var key = 'nf.reload.' + b.v;
+        try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { }
+        location.replace(location.pathname + '?v=' + encodeURIComponent(b.v) + (location.hash || ''));
       })
       .catch(function () { });
   } catch (e) { }
