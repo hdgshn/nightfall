@@ -191,8 +191,8 @@ export class Weapons {
     const mk = (c, r, mt) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt === undefined ? 0.03 : mt });
     // readable fabric/leather instead of black silhouettes: olive sleeve,
     // brown glove, a little self-lit so they never crush to black
-    const glove = mk(0x6d4b30, 0.88); glove.emissive = new THREE.Color(0x241a10); glove.emissiveIntensity = 0.9;
-    const glove2 = mk(0x8a6440, 0.8); glove2.emissive = new THREE.Color(0x2a1d12); glove2.emissiveIntensity = 0.9;
+    const glove = mk(0x5b3d26, 0.88); glove.emissive = new THREE.Color(0x241a10); glove.emissiveIntensity = 0.9;
+    const glove2 = mk(0x74502f, 0.8); glove2.emissive = new THREE.Color(0x2a1d12); glove2.emissiveIntensity = 0.9;
     const sleeve = mk(0x3f4632, 0.95); sleeve.emissive = new THREE.Color(0x15180f); sleeve.emissiveIntensity = 0.9;
     const cuff = mk(0x2b2f22, 0.9); cuff.emissive = new THREE.Color(0x0e100a); cuff.emissiveIntensity = 0.9;
     const g = new THREE.Group();
@@ -255,6 +255,62 @@ export class Weapons {
     rig.pivot.add(g);
     rig.arms = g;
     return g;
+  }
+
+  // first-person legs: kept on the player's yaw only, so the camera pitches
+  // down over them the way a real body reads.
+  _buildLegs() {
+    if (this.legs) return;
+    const mk = (c, r, m) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m === undefined ? 0.02 : m });
+    const trouser = mk(0x2c3128, 0.95), trouser2 = mk(0x343a2e, 0.94), boot = mk(0x3a2a1c, 0.8), sole = mk(0x131110, 0.9);
+    const g = new THREE.Group();
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const limb = (a, b, r1, r2, mat) => {
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, 14, 1, false), mat);
+      mesh.position.copy(a).addScaledVector(dir, 0.5);
+      mesh.quaternion.setFromUnitVectors(V(0, 1, 0), dir.clone().normalize());
+      g.add(mesh);
+      return mesh;
+    };
+    for (const sgn of [-1, 1]) {
+      const hip = V(0.115 * sgn, 0.97, 0.060);
+      const knee = V(0.150 * sgn, 0.50, -0.150);
+      const ankle = V(0.150 * sgn, 0.12, -0.330);
+      limb(hip, knee, 0.078, 0.062, trouser);
+      limb(knee, ankle, 0.062, 0.047, trouser2);
+      const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), trouser2);
+      kneePad.position.copy(knee);
+      kneePad.scale.set(1.05, 0.8, 1.05);
+      g.add(kneePad);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.17, 0.14), boot);
+      shaft.position.set(0.150 * sgn, 0.105, -0.330);
+      g.add(shaft);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.080, 0.29), boot);
+      foot.position.set(0.150 * sgn, 0.055, -0.400);
+      g.add(foot);
+      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.030, 0.30), sole);
+      sl.position.set(0.150 * sgn, 0.015, -0.400);
+      g.add(sl);
+    }
+    g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+    // the world scene, not the view-model scene the weapon lives in
+    const worldScene = (this.world && this.world.scene) || this.scene;
+    worldScene.add(g);
+    this.legs = g;
+  }
+
+  _updateLegs() {
+    if (!this.legs) return;
+    const p = this.player;
+    this.legs.position.set(p.pos.x, p.pos.y, p.pos.z);
+    this.legs.rotation.y = p.yaw;
+    // a step reads in the hips: shorten and lift the legs a touch while moving
+    const sp = Math.hypot(p.vel.x, p.vel.z);
+    const k = p.crouching ? 0.68 : 1;
+    this.legs.scale.set(1, k, 1);
+    this.legs.position.y = p.pos.y + Math.abs(Math.sin(p.bobT)) * Math.min(sp / 7, 1) * 0.02;
   }
 
   async _loadFpBody() {
@@ -366,6 +422,7 @@ export class Weapons {
       onProgress && onProgress((i + 1) / keys.length, def.name);
     }
     this.select('akm', true);
+    this._buildLegs();
     await this._loadFpBody();
     this.enabled = true;
   }
@@ -478,6 +535,7 @@ export class Weapons {
   }
 
   update(dt, input, enemies) {
+    this._updateLegs();
     if (!this.enabled) return;
     const s = this.state, def = this.def;
     s.cooldown = Math.max(0, s.cooldown - dt);
@@ -531,16 +589,17 @@ export class Weapons {
       rot: new THREE.Euler(0.055, 0.290, -0.055),
     };
     const ads = {
+      // eye sits just over the receiver so the iron sights line up on the crosshair
       pos: new THREE.Vector3(0.0, -0.072, -0.50),
-      rot: new THREE.Euler(0.0, 0.020, 0.0),
+      rot: new THREE.Euler(0.0, 0.012, 0.0),
     };
     if (def.id === 'sniper') {
       hip.pos.set(0.185, -0.155, -0.53);
-      ads.pos.set(0.0, -0.082, -0.47);
+      ads.pos.set(0.006, 0.010, -0.60);
     }
     if (def.id === 'shotgun') {
       hip.pos.set(0.185, -0.152, -0.52);
-      ads.pos.set(0.0, -0.080, -0.46);
+      ads.pos.set(0.006, 0.012, -0.58);
     }
     // keep the gun inside the frame on tall phone screens (narrow aspect)
     {
@@ -557,6 +616,11 @@ export class Weapons {
       lerp(hip.rot.z, ads.rot.z, s.ads) + reloadK * 0.5,
     );
     pos.y -= reloadK * 0.13;
+    // looking steeply down: drop the rifle out of the way so the legs read
+    const lookDownK = clamp((-this.player.pitch - 0.80) / 0.55, 0, 1);
+    pos.y -= lookDownK * 0.16;
+    pos.z += lookDownK * 0.06;
+    rot.x += lookDownK * 0.45;
     pos.x += bobX; pos.y += bobY;
     pos.z += s.kick * 0.9;
     rig.pivot.position.copy(pos);
