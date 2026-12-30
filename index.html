@@ -14,29 +14,32 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="application-name" content="NIGHTFALL">
 <script>
-// GitHub Pages caches index.html for up to ten minutes, so a player can be
-// running last deploy's HTML (which loads last deploy's JS) long after a push.
-// Compare this page's build against build.json and reload onto the fresh copy.
+// index.html must never need to change again. GitHub Pages caches HTML for ten
+// minutes and ignores query strings, so a hardcoded js/main.js?v=NN in here is
+// what froze every deploy: the page was fresh but kept asking for v19 JS.
+// This shell reads the build number and injects the versioned module itself.
 (function () {
-  var BUILD = 'v19';
-  window.NF_BUILD = BUILD;
-  try {
-    fetch('build.json?t=' + Date.now(), { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (b) {
-        if (!b || !b.v || b.v === BUILD) return;
-        if (location.search.includes('v=' + b.v)) return;      // already on it
-        var key = 'nf.reload.' + b.v;
-        try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { }
-        var u = new URL(location.href);
-        u.searchParams.set('v', b.v);
-        location.replace(u.toString());
-      })
-      .catch(function () { });
-  } catch (e) { }
+  var q = new URLSearchParams(location.search);
+  window.NF_BUILD = q.get('v') || '';
+  function boot(v) {
+    window.NF_BUILD = v;
+    var chip = document.getElementById('build-chip');
+    if (chip) chip.textContent = v;
+    var l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'css/style.css?v=' + v;
+    document.head.appendChild(l);
+    var s = document.createElement('script');
+    s.type = 'module';
+    s.src = 'js/main.js?v=' + v;
+    document.body.appendChild(s);
+  }
+  fetch('build.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (b) { boot((b && b.v) ? b.v : 'dev'); })
+    .catch(function () { boot('dev'); });
 })();
 </script>
-<link rel="stylesheet" href="css/style.css?v19">
 <script type="importmap">
 {
   "imports": {
@@ -350,6 +353,5 @@
 })();
 </script>
 <script src="js/i18n.js?v19"></script>
-<script type="module" src="js/main.js?v19"></script>
 </body>
 </html>
