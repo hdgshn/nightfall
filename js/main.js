@@ -117,7 +117,7 @@ class Game {
   // ---------------- run lifecycle ----------------
   startRun() {
     this.audio.init(); this.audio.resume();
-    this.player.spawn(0, 6, Math.PI);
+    this.player.spawn(0, 13, Math.PI); // mid-block: spawning on a crosswalk put a white stripe across the whole screen
     this.enemies.clear();
     this.wave = 0;
     this.kills = 0;
