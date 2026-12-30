@@ -296,7 +296,9 @@ function stripScaleTracks(clip) {
 
     for (let i = this.list.length - 1; i >= 0; i--) {
       const e = this.list[i];
-      e.mixer.update(dt);
+      // a corpse must stop moving: once dead the skeleton is frozen and the body
+      // just topples, otherwise the arms and legs keep running on the ground
+      if (!e.dead) e.mixer.update(dt);
       e.stateT += dt;
       e.attackCd = Math.max(0, e.attackCd - dt);
       e.stagger = Math.max(0, e.stagger - dt);

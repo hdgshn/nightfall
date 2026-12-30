@@ -221,25 +221,42 @@ export class Weapons {
       const inner = new THREE.Group();
       grp.add(inner);
       grp.userData.inner = inner;
-      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.062, 4, 12), glove);
-      palm.scale.set(1.0, 1.0, 0.66);
+      // a hand, not a mitten: smaller palm, fingers curled round the grip
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0195, 0.044, 4, 12), glove);
+      palm.scale.set(1.0, 1.0, 0.72);
       palm.rotation.x = Math.PI / 2;
-      palm.position.set(side * 0.004, 0, 0);
+      palm.position.set(side * 0.004, 0, -0.004);
       inner.add(palm);
       for (let i = 0; i < 4; i++) {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.036, 3, 8), glove2);
-        f.position.set(side * 0.004 + (i - 1.5) * 0.0175, 0.003, -0.046);
-        f.rotation.x = Math.PI / 2;
+        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.030, 3, 8), glove2);
+        f.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.004, -0.030);
+        f.rotation.set(1.35, 0, 0);
         inner.add(f);
+        const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0072, 0.016, 3, 8), glove2);
+        tip.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.016, -0.044);
+        tip.rotation.set(2.35, 0, 0);
+        inner.add(tip);
       }
-      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.030, 3, 8), glove2);
-      th.position.set(-0.029 * side, 0.014, -0.008);
-      th.rotation.set(0.55, 0, 0.7 * side);
+      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.038, 3, 8), glove2);
+      th.position.set(-0.024 * side, 0.004, -0.026);
+      th.rotation.set(1.15, 0.20 * side, 0.95 * side);
       inner.add(th);
+      for (let i = 0; i < 4; i++) {
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0098, 8, 6), glove2);
+        kn.position.set(side * 0.004 + (i - 1.5) * 0.0135, 0.008, -0.018);
+        inner.add(kn);
+      }
       const le = elbow.clone().sub(hand).divideScalar(AS);
-      const c1 = le.clone().multiplyScalar(0.20);
-      limb(inner, V(0, 0, 0), c1, 0.019, 0.021, cuff);
-      limb(inner, c1, le, 0.021, 0.027, sleeve);
+      const c1 = le.clone().multiplyScalar(0.22);
+      // wrist then forearm, tapering: narrow at the wrist, widest at the elbow,
+      // so the arm is a limb and not a uniform stick
+      limb(inner, V(0, 0, 0), c1, 0.0160, 0.0195, glove);
+      limb(inner, c1, le, 0.0280, 0.0195, sleeve);
+      const cdir = le.clone().normalize();
+      const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0255, 0.0225, 0.038, 14), cuff);
+      cuffRing.position.copy(c1).addScaledVector(cdir, 0.006);
+      cuffRing.quaternion.setFromUnitVectors(V(0, 1, 0), cdir);
+      inner.add(cuffRing);
       grp.name = 'arm';
       const mm = new THREE.Matrix4().lookAt(V(0, 0, 0), fwd.clone().normalize(), up.clone().normalize());
       grp.quaternion.setFromRotationMatrix(mm);
