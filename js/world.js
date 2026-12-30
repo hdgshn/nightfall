@@ -135,7 +135,7 @@ export class World {
     const hdr = await rgbe.loadAsync('assets/hdr/sky.hdr');
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     scene.background = hdr;
-    scene.backgroundIntensity = 0.55;
+    scene.backgroundIntensity = 0.42;
     const env = pmrem.fromEquirectangular(hdr);
     scene.environment = env.texture;
     scene.environmentIntensity = 0.7;
@@ -143,10 +143,10 @@ export class World {
     hdr.dispose();
     pmrem.dispose();
 
-    scene.fog = new THREE.FogExp2(0x1b2028, 0.0055);
+    scene.fog = new THREE.FogExp2(0x161a21, 0.0072);
 
     // sun — low dusk light
-    const sun = new THREE.DirectionalLight(0xffb072, 2.1);
+    const sun = new THREE.DirectionalLight(0xff9a52, 1.7);
     sun.position.set(-140, 90, 120);
     sun.castShadow = this.quality !== 'low';
     const sc = sun.shadow;
@@ -160,7 +160,7 @@ export class World {
     scene.add(sun.target);
     this.sun = sun;
 
-    const hemi = new THREE.HemisphereLight(0x8fb2d6, 0x2a2118, 0.55);
+    const hemi = new THREE.HemisphereLight(0x6f8fb0, 0x1d1814, 0.42);
     scene.add(hemi);
     this.hemi = hemi;
 

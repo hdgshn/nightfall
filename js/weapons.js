@@ -200,7 +200,7 @@ export class Weapons {
       // scale so the weapon is roughly 1.05 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
-      const s = 1.05 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
+      const s = 0.62 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
       holder.scale.setScalar(s);
       // push the model forward so the stock sits at the pivot origin
       const lengthAlongZ = size.x > size.z ? size.x : size.z;
@@ -217,9 +217,9 @@ export class Weapons {
             const c = m.color ? m.color.clone() : new THREE.Color(0x555555);
             const lum = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
             // dark parts -> steel, mid warm parts -> wood / polymer
-            if (lum < 0.16) { m.color.setRGB(0.06, 0.065, 0.07); m.metalness = 0.9; m.roughness = 0.38; }
-            else if (lum > 0.32 && c.r > c.b * 1.25) { m.color.setRGB(0.34, 0.19, 0.10); m.metalness = 0.05; m.roughness = 0.62; }
-            else { m.color.setRGB(0.14, 0.145, 0.15); m.metalness = 0.75; m.roughness = 0.45; }
+            if (lum < 0.10) { m.color.setRGB(0.16, 0.17, 0.18); m.metalness = 0.85; m.roughness = 0.42; }
+            else if (lum > 0.28 && c.r > c.b * 1.2) { m.color.setRGB(0.40, 0.24, 0.13); m.metalness = 0.08; m.roughness = 0.55; }
+            else { m.color.setRGB(0.22, 0.23, 0.24); m.metalness = 0.72; m.roughness = 0.40; }
             m.envMapIntensity = 1.0;
             m.needsUpdate = true;
           }
@@ -398,11 +398,11 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.155, -0.145, -0.40),
-      rot: new THREE.Euler(0.015, -0.085, 0.02),
+      pos: new THREE.Vector3(0.20, -0.175, -0.46),
+      rot: new THREE.Euler(0.015, -0.05, 0.02),
     };
     const ads = {
-      pos: new THREE.Vector3(0.0, -0.075, -0.34),
+      pos: new THREE.Vector3(0.0, -0.10, -0.38),
       rot: new THREE.Euler(0.0, 0.0, 0.0),
     };
     if (def.id === 'sniper') {
