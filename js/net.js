@@ -2,6 +2,10 @@
 // No account, no key, works from a static page. The MQTT client is written
 // here: CONNECT / SUBSCRIBE / PUBLISH QoS0 / PINGREQ is all a room needs.
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+// ?broker=wss://host:port/mqtt overrides the list, so a test can point the game
+// at a broker it can actually reach
+const OVERRIDE = (() => { try { return new URLSearchParams(location.search).get('broker') || ''; } catch (e) { return ''; } })();
+const step = (m) => { const w = globalThis; (w.__netlog || (w.__netlog = [])).push(Date.now() % 1000000 + ' ' + m); };
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -45,27 +49,31 @@ export class Net {
     this.me = me;
     this.base = 'nightfall/' + this.code + '/' + this.secret + '/';
     this._want = true;
+    step('join code=' + this.code + ' secret=' + (this.secret ? this.secret.length : 0));
     if (!this.secret) { this._setStatus('no-secret'); return; }
     this._open();
   }
 
   _open() {
     if (this.ws) { try { this.ws.close(); } catch (e) { } this.ws = null; }
-    const url = BROKERS[this._broker % BROKERS.length];
+    const url = OVERRIDE || BROKERS[this._broker % BROKERS.length];
     this._setStatus(this._try ? 'reconnecting' : 'connecting');
     let ws;
-    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { this._retry(); return; }
+    step('open ' + url);
+    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { step('ctor throw ' + e.message); this._retry(); return; }
     this.ws = ws;
     this._buf = new Uint8Array(0);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       clearTimeout(this._openT);
+      step('onopen');
       const cid = 'nf-' + this.id + '-' + Math.random().toString(36).slice(2, 6);
       const body = [...mstr('MQTT'), 4, 0x02, 0, 60, ...mstr(cid)];
       ws.send(pkt(1, 0, body));
       this._setStatus('connected');
       this._try = 0;
       for (const leaf of ['state', 'chat', 'signal', 'presence']) this._sub(this.topic(leaf));
+      step('subscribed ' + this.topic('state'));
       this.announce();
       clearInterval(this._ping);
       this._ping = setInterval(() => { try { ws.send(new Uint8Array([0xC0, 0x00])); } catch (e) { } }, 20000);
@@ -80,8 +88,9 @@ export class Net {
     this._openT = setTimeout(() => {
       if (this.ws === ws && ws.readyState !== 1) { try { ws.close(); } catch (e) { } this.ws = null; if (this._want) this._retry(); }
     }, 8000);
-    ws.onerror = () => { this._setStatus('error'); };
-    ws.onclose = () => {
+    ws.onerror = () => { step('onerror'); this._setStatus('error'); };
+    ws.onclose = (ev) => {
+      step('onclose ' + (ev && ev.code));
       clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
       this.ws = null;
       if (this._want) this._retry();
@@ -164,6 +173,7 @@ export class Net {
     if (msg.from === this.id) return;
     const leaf = topic.split('/').pop();
     if (leaf === 'presence') {
+      step('peer ' + msg.from + ' ' + (msg.name || ''));
       const known = this.peers.get(msg.from);
       this.peers.set(msg.from, { id: msg.from, name: msg.name || 'PLAYER', ready: !!msg.ready, host: !!msg.host, squad: msg.squad || 2, seen: Date.now() });
       if (!known || known.name !== msg.name) { if (this.onPeers) this.onPeers([...this.peers.values()]); }

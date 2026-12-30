@@ -501,13 +501,13 @@ class Game {
       if (this.weapons.state.current !== this.testWpn) this.weapons.select(this.testWpn);
       if (!this._wpnTag) {
         this._wpnTag = document.createElement('div');
-        this._wpnTag.style.cssText = 'position:fixed;left:4px;bottom:60px;z-index:99999;color:#0f0;background:#000;font:11px monospace;padding:3px';
+        this._wpnTag.style.cssText = 'position:fixed;left:4px;bottom:60px;z-index:99999;color:#0f0;background:#000;font:10px monospace;padding:3px;white-space:pre-wrap;max-width:382px';
         document.body.appendChild(this._wpnTag);
       }
       const rg = this.weapons.rigs[this.weapons.state.current];
       const d = (rg && rg.def) || {};
       let t = 'RIG ' + this.weapons.state.current + ' ' + (d.model || '');
-      if (this.harnessRoom) t = 'NET ' + this.net.status + ' room=' + this.harnessRoom + ' peers=' + this.net.peers.size + ' remote=' + (this.remotes ? this.remotes.list.size : 0) + ' | ' + t;
+      if (this.harnessRoom) t = 'LOG ' + ((globalThis.__netlog || []).slice(-5).join(' ; ')) + '\n' + 'NET ' + this.net.status + ' room=' + this.harnessRoom + ' peers=' + this.net.peers.size + ' remote=' + (this.remotes ? this.remotes.list.size : 0) + ' | ' + t;
       const vv = this.vehicle && this.vehicle.current;
       if (vv) {
         const fronts = vv.wheels.filter((w) => w.front).length;
