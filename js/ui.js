@@ -34,7 +34,7 @@ export class UI {
   _loadSettings() {
     let s = {};
     try { s = JSON.parse(localStorage.getItem('nightfall.settings') || '{}'); } catch (e) { }
-    return Object.assign({ quality: 'med', shadows: 'high', fov: 85, sens: 1, vol: 0.8, tsens: 1, gore: 'on' }, s);
+    return Object.assign({ quality: 'high', shadows: 'high', fov: 85, sens: 1, vol: 0.8, tsens: 1, gore: 'on' }, s);
   }
   saveSettings() {
     try { localStorage.setItem('nightfall.settings', JSON.stringify(this.settings)); } catch (e) { }

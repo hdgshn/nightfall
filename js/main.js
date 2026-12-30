@@ -24,9 +24,9 @@ class Game {
   }
 
   async init() {
-    this.testMode = location.search.includes('test=');
+    this.testMode = false;
     const canvas = document.getElementById('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -332,116 +332,3 @@ game.init().catch((err) => {
   const el = document.getElementById('load-text');
   if (el) el.textContent = 'FAILED: ' + (err && err.message ? err.message : err);
 });
-
-// ---------- in-page diagnostics (?test=1) ----------
-const DIAG = { errors: [] };
-addEventListener('error', (e) => { DIAG.errors.push(String(e.message) + ' @' + (e.filename || '') + ':' + (e.lineno || '')); });
-addEventListener('unhandledrejection', (e) => { DIAG.errors.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); });
-window.__diag = DIAG;
-
-
-if (location.search.includes('test=')) {
-  game.testMode = true;
-  if (location.search.includes('test=2')) game.debugView = 'weapon';
-  const frame = () => new Promise((r) => { game.loop(); setTimeout(r, 0); });
-  const ticks = async (n) => { for (let i = 0; i < n; i++) await frame(); };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  (async () => {
-    while (game.state === 'boot') await wait(150);
-    await ticks(3);
-    if (location.search.includes('test=2')) {
-      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
-      const qp = new URLSearchParams(location.search);
-      const w = qp.get('w');
-      if (w) game.selectWeapon(w);
-      const rig = game.weapons.rig;
-      const f = (k, d) => (qp.has(k) ? parseFloat(qp.get(k)) : d);
-      game._poseOverride = {
-        px: f('px', 0.185), py: f('py', -0.150), pz: f('pz', -0.52),
-        rx: f('rx', 0.03), ry: f('ry', -0.07), rz: f('rz', 0.02),
-      };
-      const origUpdate = game.weapons.update.bind(game.weapons);
-      game.weapons.update = function (dt, inp, en) {
-        origUpdate(dt, inp, en);
-        const o = game._poseOverride;
-        const r = this.rig;
-        if (o && r) {
-          r.pivot.position.set(o.px, o.py, o.pz);
-          r.pivot.rotation.set(o.rx, o.ry, o.rz);
-        }
-      };
-      const o = game._poseOverride;
-      rig.pivot.position.set(o.px, o.py, o.pz);
-      rig.pivot.rotation.set(o.rx, o.ry, o.rz);
-      rig.pivot.visible = true;
-      await ticks(6);
-      game.loop();
-      try {
-        const cv = document.getElementById('gl');
-        const d = cv.toDataURL('image/png');
-        await fetch('/cap', { method: 'POST', body: d });
-      } catch (e) { }
-      document.title = 'DIAG_READY';
-      return;
-    }
-    game.startRun();
-    await ticks(6);
-    if (location.search.includes('probe=combat')) {
-      game.enemies.clear();
-      const e = game.enemies.spawn('walker', game.player.pos.x + 1.2, game.player.pos.z + 3.2);
-      const log = [];
-      let tdCalls = 0, attackFrames = 0, lastState = '';
-      const origTD = game.player.takeDamage.bind(game.player);
-      game.player.takeDamage = function (a, d) { tdCalls++; return origTD(a, d); };
-      for (let i = 0; i < 90; i++) {
-        game.updatePlaying(0.0166, i * 0.0166);
-        if (e.state === 'attack') attackFrames++;
-        if (e.state !== lastState) { lastState = e.state; log.push([i, e.state, +e.pos.distanceTo(game.player.pos).toFixed(2), Math.round(game.player.health), +e.attackWindup.toFixed(2)]); }
-      }
-      const out = { health: Math.round(game.player.health), dead: game.player.dead, tdCalls, attackFrames, log: log.slice(0, 14), errs: DIAG.errors.slice(0, 5) };
-      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (err) { }
-      return;
-    }
-    game.enemies.spawnWave(8, 0, 0, 55);
-    await ticks(10);
-    game.ui.input.fire = true;
-    await ticks(14);
-    game.ui.input.fire = false;
-    await ticks(4);
-    game.ui.input.aim = true;
-    await ticks(8);
-    game.ui.input.aim = false;
-    game.selectWeapon('sniper');
-    await ticks(6);
-    game.ui.input.fire = true; await ticks(3); game.ui.input.fire = false;
-    game.selectWeapon('shotgun');
-    await ticks(6);
-    game.ui.input.fire = true; await ticks(3); game.ui.input.fire = false;
-    await ticks(10);
-    if (location.search.includes('nofog')) {
-      game.scene.fog = null;
-      game.scene.background = new THREE.Color(0x556677);
-      await ticks(4);
-    }
-    const info = game.renderer.info;
-    const out = {
-      state: game.state, wave: game.wave, kills: game.kills,
-      enemies: game.enemies.list.length, alive: game.enemies.alive,
-      health: Math.round(game.player.health),
-      pos: [game.player.pos.x.toFixed(1), game.player.pos.y.toFixed(1), game.player.pos.z.toFixed(1)],
-      ammo: game.weapons.hudAmmo(), weapon: game.weapons.state.current,
-      tris: info.render.triangles, calls: info.render.calls,
-      tex: info.memory.textures, geo: info.memory.geometries,
-      errors: DIAG.errors.slice(0, 10),
-      enemyY: game.enemies.list.slice(0, 3).map((e) => [e.type, e.root.scale.x.toFixed(3), e.pos.y.toFixed(2), e.root.position.y.toFixed(2)]),
-      sceneKids: game.scene.children.length, worldKids: game.world.root.children.length, bg: !!game.scene.background, env: !!game.scene.environment, camPos: game.camera.position.toArray().map(v=>+v.toFixed(1)),
-      rigY: game.weapons.rig ? [game.weapons.rig.pivot.position.toArray().map((v) => v.toFixed(2)), game.weapons.rig.pivot.visible] : null,
-    };
-    const pre = document.createElement('pre');
-    pre.id = 'diag';
-    pre.textContent = JSON.stringify(out);
-    pre.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;color:#0f0;background:#000;font-size:10px;max-width:52vw;white-space:pre-wrap';
-    document.body.appendChild(pre);
-    document.title = 'DIAG_READY';
-  })();
-}

@@ -124,7 +124,7 @@ export class World {
     M.glassBroken = new THREE.MeshStandardMaterial({ color: 0x0a1016, roughness: 0.25, metalness: 0.6 });
     M.carPaint = new THREE.MeshStandardMaterial({ color: 0x5d2a24, roughness: 0.45, metalness: 0.55 });
     M.burnt = new THREE.MeshStandardMaterial({ color: 0x1a1917, roughness: 0.96, metalness: 0.15 });
-    M.puddle = new THREE.MeshStandardMaterial({ color: 0x0a0e13, roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.85 });
+    M.puddle = new THREE.MeshStandardMaterial({ color: 0x0d141c, roughness: 0.3, metalness: 0.35, transparent: true, opacity: 0.55, depthWrite: false });
     M.patch = new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 0.95 });
     M.awning = new THREE.MeshStandardMaterial({ color: 0x3a1c18, roughness: 0.9 });
   }
