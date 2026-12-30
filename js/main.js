@@ -385,6 +385,44 @@ if (location.search.includes('test=')) {
     }
     game.startRun();
     await ticks(6);
+    if (location.search.includes('probe=stick')) {
+      game.ui.touch.classList.remove('hidden');
+      await ticks(4);
+      const zone = document.getElementById('stick-zone');
+      const base = document.getElementById('stick-base');
+      const b = base.getBoundingClientRect();
+      const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      const mk = (type, x, y) => {
+        const t = new Touch({ identifier: 1, target: zone, clientX: x, clientY: y, pageX: x, pageY: y, radiusX: 2, radiusY: 2, force: 1 });
+        const empty = type === 'touchend';
+        zone.dispatchEvent(new TouchEvent(type, { touches: empty ? [] : [t], targetTouches: empty ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true }));
+      };
+      const measure = async (dx, dy, label) => {
+        const p0x = game.player.pos.x, p0z = game.player.pos.z;
+        mk('touchstart', cx, cy);
+        mk('touchmove', cx + dx, cy + dy);
+        await ticks(1);
+        const mx = game.ui.input.moveX, mz = game.ui.input.moveZ;
+        await ticks(30);
+        const ddx = game.player.pos.x - p0x, ddz = game.player.pos.z - p0z;
+        mk('touchend', cx + dx, cy + dy);
+        await ticks(2);
+        const yaw = game.player.yaw;
+        const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+        const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+        const len = Math.hypot(ddx, ddz) || 1;
+        return { label, moveX: +mx.toFixed(2), moveZ: +mz.toFixed(2), dist: +len.toFixed(2),
+          dotForward: +((ddx * fx + ddz * fz) / len).toFixed(2),
+          dotRight: +((ddx * rx + ddz * rz) / len).toFixed(2) };
+      };
+      const up = await measure(0, -46, 'forward');
+      const right = await measure(46, 0, 'right');
+      const out = { up, right, baseRect: [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)],
+        innerW: innerWidth, innerH: innerHeight, stickVisible: !game.ui.touch.classList.contains('hidden') };
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (e) { }
+      document.title = 'DIAG_READY';
+      return;
+    }
     if (location.search.includes('pausetest')) {
       await ticks(24);
       game.pause();
