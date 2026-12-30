@@ -197,14 +197,20 @@ export class Weapons {
       const holder = new THREE.Group();
       holder.add(root);
       holder.rotation.y = def.rotY || 0;
-      // scale so the weapon is roughly 1.05 m long
+      // scale so the weapon is roughly 0.62 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
-      const s = 0.58 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
+      const s = 0.62 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
       holder.scale.setScalar(s);
-      // push the model forward so the stock sits at the pivot origin
-      const lengthAlongZ = Math.abs(def.rotY) > 1 ? size.x : size.z;
-      root.position.z -= lengthAlongZ / 2;
+      // shift in PIVOT space (after rotation and scale) so the weapon is centred
+      // on the pivot in x/y with its stock at the pivot and the barrel forward.
+      const base = new THREE.Group();
+      base.add(holder);
+      base.updateMatrixWorld(true);
+      const hb = new THREE.Box3().setFromObject(holder);
+      base.position.set(-(hb.min.x + hb.max.x) / 2, -(hb.min.y + hb.max.y) / 2, -hb.max.z);
+      base.updateMatrixWorld(true);
+      const shifted = new THREE.Box3().setFromObject(holder);
       // material pass: make it read as steel + wood + polymer
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -226,15 +232,16 @@ export class Weapons {
         }
       });
       const pivot = new THREE.Group();
-      pivot.add(holder);
+      pivot.add(base);
       pivot.visible = false;
       this.scene.add(pivot);
-      this.rigs[k] = { pivot, holder, root, size, def, muzzle: new THREE.Object3D() };
-      // muzzle marker at the front end
+      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D() };
+      // muzzle marker at the front tip, in pivot space
       const mz = new THREE.Object3D();
-      mz.position.set(0, size.y * 0.02, -1.05 / 2 - 0.02);
-      holder.add(mz);
+      mz.position.set(0, (shifted.min.y + shifted.max.y) / 2, shifted.min.z - 0.015);
+      base.add(mz);
       this.rigs[k].muzzle = mz;
+      this.rigs[k].len = shifted.max.z - shifted.min.z;
       onProgress && onProgress((i + 1) / keys.length, def.name);
     }
     this.select('akm', true);
@@ -317,7 +324,7 @@ export class Weapons {
     }
     // muzzle flash in the view-model scene
     const rig = this.rigs[def.id];
-    this.fx.muzzleFlash(rig.holder, rig.muzzle.position.clone());
+    this.fx.muzzleFlash(rig.base, rig.muzzle.position.clone());
     if (def.id === 'shotgun') s.pumpT = 0.35;
     if (def.id === 'sniper') s.boltT = 0.55;
     if (s.ammo[def.id] === 0) this.startReload();
