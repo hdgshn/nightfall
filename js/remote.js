@@ -35,10 +35,25 @@ export class Remotes {
 
   async load() {
     const g = await this.loader.loadAsync('assets/models/player_swat.glb');
-    const box = new THREE.Box3().setFromObject(g.scene);
-    const size = new THREE.Vector3(); box.getSize(size);
+    // Box3.setFromObject on a skinned rig before its matrices are updated
+    // reports a bogus ~63 unit height, which scaled every remote player down to
+    // 5 cm and made them invisible. Measure the real geometry instead.
+    g.scene.updateMatrixWorld(true);
+    const mn = new THREE.Vector3(1e9, 1e9, 1e9);
+    const mx = new THREE.Vector3(-1e9, -1e9, -1e9);
+    g.scene.traverse((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox;
+      if (!b) return;
+      for (const v of [b.min, b.max]) {
+        const w = v.clone().applyMatrix4(m.matrixWorld);
+        mn.min(w); mx.max(w);
+      }
+    });
+    const height = mx.y - mn.y;
     this.proto = g;
-    this.scale = 1.8 / Math.max(0.1, size.y);
+    this.scale = height > 0.4 ? 1.8 / height : 1;
     for (const c of g.animations) {
       const n = (c.name || '').split('|').pop();
       if (WANT[n]) this.clips[WANT[n]] = c;
