@@ -226,30 +226,41 @@ export class Weapons {
       grp.add(inner);
       grp.userData.inner = inner;
       // a hand, not a mitten: smaller palm, fingers curled round the grip
-      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0250, 0.050, 4, 12), glove);
-      palm.scale.set(1.0, 1.0, 0.72);
+      // palm: flattened across the grip, not a ball. A capsule is round in every
+      // direction, so it read as a tan blob from the player's eye; squashing the
+      // cross-section and widening it gives the back of a gloved hand.
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0225, 0.052, 4, 12), glove);
+      palm.scale.set(1.28, 1.05, 0.50);
       palm.rotation.x = Math.PI / 2;
-      palm.position.set(side * 0.004, 0, -0.004);
+      palm.position.set(side * 0.004, 0, -0.002);
       inner.add(palm);
+      // four separate fingers curling round the grip: proximal segment forward
+      // and down, distal segment closing back under it, with a real gap between
+      // fingers so they read as fingers and not one lump
       for (let i = 0; i < 4; i++) {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.034, 3, 8), glove2);
-        f.position.set(side * 0.004, -0.004 + (i - 1.5) * 0.0135, -0.026);
-        f.rotation.set(1.35, 0, 0);
+        const y = (i - 1.5) * 0.0152;
+        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0118, 0.040, 3, 10), glove2);
+        f.position.set(side * 0.004, y - 0.004, -0.030);
+        f.rotation.set(1.02, 0, 0);
         inner.add(f);
-        const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.019, 3, 8), glove2);
-        tip.position.set(side * 0.004 - 0.006 * side, -0.006 + (i - 1.5) * 0.0135, -0.042);
-        tip.rotation.set(2.35, 0, 0);
+        const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0104, 0.026, 3, 10), glove2);
+        tip.position.set(side * 0.004 - 0.008 * side, y - 0.011, -0.050);
+        tip.rotation.set(2.10, 0, 0);
         inner.add(tip);
-      }
-      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0130, 0.042, 3, 8), glove2);
-      th.position.set(-0.020 * side, 0.016, -0.022);
-      th.rotation.set(0.35, 0.25 * side, 1.25 * side);
-      inner.add(th);
-      for (let i = 0; i < 4; i++) {
-        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0120, 8, 6), glove2);
-        kn.position.set(side * 0.004, 0.006 + (i - 1.5) * 0.0135, -0.016);
+        // knuckle on the top edge of the hand, where the glove creases
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0112, 8, 6), glove);
+        kn.position.set(side * 0.004, y + 0.006, -0.014);
         inner.add(kn);
       }
+      // thumb: two segments laid over the top of the grip, pointing forward
+      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0126, 0.038, 3, 10), glove2);
+      th.position.set(-0.016 * side, 0.019, -0.026);
+      th.rotation.set(0.55, 0.22 * side, 1.15 * side);
+      inner.add(th);
+      const th2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.0112, 0.026, 3, 10), glove2);
+      th2.position.set(-0.020 * side, 0.023, -0.048);
+      th2.rotation.set(1.05, 0.18 * side, 1.10 * side);
+      inner.add(th2);
       // The elbow is given in the weapon's space. The arm group is rotated so its
       // local -Z points along `fwd`, so the elbow offset has to be brought into
       // that rotated frame first; using it raw sent forearms off at whatever
@@ -687,11 +698,31 @@ export class Weapons {
     // convert view-model muzzle into world space along the camera
     const camDir = new THREE.Vector3();
     this.camera.getWorldDirection(camDir);
-    const origin = this.camera.position.clone();
+    const camPos = this.camera.position.clone();
+    // Rounds leave the barrel, not the eye. The view model is drawn in its own
+    // scene that mirrors the camera, so a muzzle position in that scene is a
+    // camera-space point: the camera's world matrix puts it in the world.
+    let origin = camPos.clone();
+    {
+      const r0 = this.rigs[def.id];
+      if (r0 && r0.muzzle) {
+        const m = new THREE.Vector3();
+        r0.muzzle.getWorldPosition(m);
+        if (m.lengthSq() > 1e-6) origin = this.camera.localToWorld(m.clone());
+      }
+    }
+    // Direction: from the muzzle to the point the crosshair is actually on. The
+    // camera ray is traced first to find that distance, because aiming at a fixed
+    // far point would put close-range holes off by the muzzle offset. This keeps
+    // the hole on the crosshair at any range even though the barrel is canted.
+    const preHit = this._raycast(camPos, camDir, def.range, enemies);
+    const aimDist = preHit ? preHit.dist : def.range;
+    const aimAt = camPos.clone().addScaledVector(camDir, aimDist);
+    const baseDir = aimAt.clone().sub(origin).normalize();
     const spread = lerp(def.spread, def.adsSpread, s.ads) * (this.player.sprinting ? 2.2 : 1);
     const hits = [];
     for (let p = 0; p < def.pellets; p++) {
-      const dir = camDir.clone();
+      const dir = baseDir.clone();
       dir.x += rand(-spread, spread); dir.y += rand(-spread, spread); dir.z += rand(-spread, spread);
       dir.normalize();
       const hit = this._raycast(origin, dir, def.range, enemies);
@@ -785,8 +816,11 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.108, -0.205, -0.55),
-      rot: new THREE.Euler(0.010, 0.030, 0.000),
+      // butt bottom right, muzzle far and small: the weapon runs parallel to the
+      // camera axis and only leans in a couple of degrees, so the barrel recedes
+      // into the screen instead of lying across it
+      pos: new THREE.Vector3(0.145, -0.232, -0.58),
+      rot: new THREE.Euler(0.010, 0.000, 0.000),
     };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
@@ -848,9 +882,11 @@ export class Weapons {
     // is the camera's forward axis. So the pose is a plain rotation with zero
     // roll: the weapon's up stays the camera's up and it can never lie on its
     // side. A small inward yaw swings the muzzle onto the crosshair.
-    const CONVERGE = 14;
-    rot.y += Math.atan2(pos.x, CONVERGE) * (1 - s.ads);
-    rot.x += Math.atan2(-pos.y, CONVERGE) * (1 - s.ads);
+    // Pose is NOT aligned to the aim ray any more: a real first-person weapon is
+    // held parallel to the view axis with a small inward cant, and the round -
+    // not the barrel - goes to the crosshair. 2.5 degrees in, 0.6 up, no roll.
+    rot.y += 0.044 * (1 - s.ads);
+    rot.x += 0.010 * (1 - s.ads);
     rot.z = 0;
     rig.pivot.position.copy(pos);
     rig.pivot.rotation.copy(rot);
@@ -861,7 +897,7 @@ export class Weapons {
     }
     // a phone held upright has a narrow view: the rifle was eating the street
     const narrow = this.vmCam.aspect < 0.75;
-    rig.pivot.scale.setScalar(aimK * (narrow ? 0.88 : 0.98));
+    rig.pivot.scale.setScalar(aimK * (narrow ? 0.78 : 0.88));
     // view-model near plane: at full aim everything closer than ~24 cm is clipped
     // away, which removes the rear of the receiver from the sight picture
     const nearWant = lerp(0.012, 0.235, s.ads);

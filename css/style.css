@@ -145,7 +145,7 @@ html[dir=rtl] .cred-author{align-items:flex-end}
 #minimap{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(74px + env(safe-area-inset-top));
   width:clamp(88px,10vw,124px);height:clamp(88px,10vw,124px);border:1px solid rgba(255,255,255,.2);
   background:rgba(4,7,11,.62);border-radius:2px;box-shadow:0 0 24px rgba(0,0,0,.6)}
-.hud-br{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
+.hud-br{position:absolute;right:calc(210px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));
   text-align:right;display:flex;flex-direction:column;align-items:flex-end}
 .wpn-name{font-family:var(--disp);font-size:clamp(11px,1.2vw,14px);letter-spacing:.26em;color:#cfd8e4}
 .ammo{font-family:var(--disp);line-height:1;display:flex;align-items:baseline;gap:6px}
