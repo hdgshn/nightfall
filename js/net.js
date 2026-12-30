@@ -59,6 +59,7 @@ export class Net {
     this._buf = new Uint8Array(0);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
+      clearTimeout(this._openT);
       const cid = 'nf-' + this.id + '-' + Math.random().toString(36).slice(2, 6);
       const body = [...mstr('MQTT'), 4, 0x02, 0, 60, ...mstr(cid)];
       ws.send(pkt(1, 0, body));
@@ -74,6 +75,11 @@ export class Net {
       this._sweep = setInterval(() => this._sweepPeers(), 4000);
     };
     ws.onmessage = (ev) => this._onData(new Uint8Array(ev.data));
+    // a socket that never opens stays in CONNECTING forever: give up and retry
+    clearTimeout(this._openT);
+    this._openT = setTimeout(() => {
+      if (this.ws === ws && ws.readyState !== 1) { try { ws.close(); } catch (e) { } this.ws = null; if (this._want) this._retry(); }
+    }, 8000);
     ws.onerror = () => { this._setStatus('error'); };
     ws.onclose = () => {
       clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);

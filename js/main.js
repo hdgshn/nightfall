@@ -362,7 +362,15 @@ class Game {
     this.net.onStatus = () => this._lobbyStatus();
     this.net.onPeers = (list) => {
       this._lobbyRender(list);
-      if (this.remotes && this.online && this.online.inMatch) for (const p of list) this.remotes.add(p);
+      if (this.remotes && this.online && this.online.inMatch) {
+        for (const p of list) {
+          const fresh = !this.remotes.list.has(p.id);
+          this.remotes.add(p);
+          // someone is in the room but has not sent a position yet: stand them
+          // at the room spawn rather than at the world origin
+          if (fresh) this.remotes.applyState(p.id, { x: 1.7, y: 0, z: 13, yaw: Math.PI, mv: 0 });
+        }
+      }
     };
     this.net.onState = (id, st) => {
       if (!this.remotes || id === this.net.id) return;
