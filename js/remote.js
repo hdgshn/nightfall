@@ -110,14 +110,19 @@ export class Remotes {
 
   update(dt) {
     for (const e of this.list.values()) {
-      e.pos.lerp(e.target, Math.min(1, dt * 12));
+      // a peer that jumps more than eight metres in one step teleported (spawn or
+    // respawn); gliding them across the map looks like a ghost
+    if (e.pos.distanceTo(e.target) > 8) e.pos.copy(e.target);
+    e.pos.lerp(e.target, Math.min(1, dt * 12));
       e.root.position.copy(e.pos);
       let d = e.targetYaw - e.yaw;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
       e.yaw += d * Math.min(1, dt * 10);
       e.root.rotation.y = e.yaw;
-      const want = e.speed > 3.2 ? 'run' : e.speed > 0.4 ? 'walk' : 'idle';
+      // walk is 4.7 m/s and sprint 7.6 m/s in player.js: 3.2 put every walk in
+      // the run clip, so a walking friend sprinted on the other screen
+      const want = e.speed > 6.0 ? 'run' : e.speed > 0.4 ? 'walk' : 'idle';
       if (want !== e.current) {
         const prev = e.actions[e.current];
         const next = e.actions[want];
@@ -126,6 +131,11 @@ export class Remotes {
           if (prev) prev.crossFadeTo(next, 0.18, false);
         }
         e.current = want;
+      }
+      const act = e.actions[e.current];
+      if (act) {
+        const base = e.current === 'run' ? 7.6 : e.current === 'walk' ? 4.7 : 1;
+        act.timeScale = e.current === 'idle' ? 1 : Math.max(0.6, Math.min(1.6, e.speed / base));
       }
       e.mixer.update(dt);
     }
