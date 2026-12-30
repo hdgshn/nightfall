@@ -342,6 +342,8 @@ html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pr
 .lob-head{font:700 20px/1 system-ui,sans-serif;letter-spacing:.18em;color:#ff8a1f;display:flex;justify-content:space-between;align-items:center}
 .lob-head span{font:600 10px/1 system-ui,sans-serif;letter-spacing:.12em;color:#8b98a8;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 9px}
 .lob *{box-sizing:border-box;max-width:100%}
+.lob-meta{display:flex;justify-content:space-between;gap:8px;font:700 9px/1.4 system-ui,sans-serif;letter-spacing:.2em;color:#7d8a9a;text-transform:uppercase}
+.lob-meta .warn{color:#ff8a1f}
 .lob-row{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;min-width:0}
 .lob-row input,.lob-row select{flex:1;min-width:0;background:#0d1219;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#e8eef6;font:600 14px/1 system-ui,sans-serif;padding:11px 12px;letter-spacing:.06em}
 .lob-row .mbtn{flex:1 1 120px;min-width:0}

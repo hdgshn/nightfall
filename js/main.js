@@ -1,15 +1,17 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=14';
-import { Player } from './player.js?v=14';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=14';
-import { Enemies } from './enemies.js?v=14';
-import { Audio } from './audio.js?v=14';
-import { Vehicle } from './vehicle.js?v=14';
-import { UI } from './ui.js?v=14';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=14';
-import { Net, newRoomCode, newSecret } from './net.js?v=14';
-import { Remotes } from './remote.js?v=14';
+import { World, CITY } from './world.js?v=15';
+import { Player } from './player.js?v=15';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=15';
+import { Enemies } from './enemies.js?v=15';
+import { Audio } from './audio.js?v=15';
+import { Vehicle } from './vehicle.js?v=15';
+import { UI } from './ui.js?v=15';
+// single source of truth for the build string: bump on every ship
+export const BUILD = 'v15';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=15';
+import { Net, newRoomCode, newSecret } from './net.js?v=15';
+import { Remotes } from './remote.js?v=15';
 
 class Game {
   constructor() {
@@ -334,6 +336,7 @@ class Game {
 
   // ---------------- online: lobby, presence, state ----------------
   openLobby() {
+    this._lobMeta();
     const n = document.getElementById('lob-name');
     if (n && !n.value) n.value = localStorage.getItem('nightfall.name') || '';
     this._lobbyStatus();
@@ -362,10 +365,24 @@ class Game {
       String(p.name || '').replace(/[<>&"]/g, '') + (p.host ? ' \u00b7 HOST' : '') + '</span><i>' +
       (p.ready ? 'READY' : 'WAITING') + '</i></div>').join('');
   }
+  _lobMeta() {
+    const v = document.getElementById('lob-ver');
+    if (v) v.textContent = BUILD;
+    const h = document.getElementById('lob-host');
+    if (!h) return;
+    const host = location.hostname;
+    const local = host === 'localhost' || host === '127.0.0.1' || host === '';
+    h.textContent = local ? 'LOCAL BUILD - INVITE LINK WONT WORK' : host;
+    h.className = local ? 'warn' : '';
+  }
+
   _lobRoomLines(code, secret) {
     const show = document.getElementById('lob-show');
     if (!show) return;
-    const link = location.origin + location.pathname + '?r=' + code + '&s=' + secret;
+    const host = location.hostname;
+    const local = host === 'localhost' || host === '127.0.0.1' || host === '';
+    const link = local ? 'local build - open the live site to get a working link'
+      : location.origin + location.pathname + '?r=' + code + '&s=' + secret;
     show.classList.remove('hidden');
     show.innerHTML =
       '<div><span class="lk">ROOM CODE</span><span class="lv code">' + code + '</span></div>' +
