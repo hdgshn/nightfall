@@ -260,11 +260,22 @@ class Game {
 
     if (this.harnessVehCam && this.vehicle && this.vehicle.current) {
       const v = this.vehicle.current;
+      // hold the steering every frame: the drive code damps it back to zero
+      if (this.testSteer) {
+        v.steer = this.testSteer;
+        for (const w of v.wheels) if (w.front) w.steer.rotation.y = this.testSteer * 0.5;
+      }
       const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw);
       const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
-      const side = this.harnessVehCam === 'front' ? 2.6 : 4.6;
-      this.camera.position.set(v.pos.x + rx * side - fx * 5.6, v.pos.y + 1.35, v.pos.z + rz * side - fz * 5.6);
-      this.camera.lookAt(v.pos.x, v.pos.y + 0.55, v.pos.z);
+      if (this.harnessVehCam === 'ahead') {
+        // three-quarter view from in front of the car, so the steered wheels face the camera
+        this.camera.position.set(v.pos.x + rx * 3.2 - fx * 5.0, v.pos.y + 1.05, v.pos.z + rz * 3.2 - fz * 5.0);
+        this.camera.lookAt(v.pos.x, v.pos.y + 0.5, v.pos.z);
+      } else {
+        const side = this.harnessVehCam === 'front' ? 2.6 : 4.6;
+        this.camera.position.set(v.pos.x + rx * side - fx * 5.6, v.pos.y + 1.35, v.pos.z + rz * side - fz * 5.6);
+        this.camera.lookAt(v.pos.x, v.pos.y + 0.55, v.pos.z);
+      }
     }
 
     this.renderer.clear();
@@ -333,7 +344,13 @@ class Game {
       }
       const rg = this.weapons.rigs[this.weapons.state.current];
       const d = (rg && rg.def) || {};
-      this._wpnTag.textContent = 'RIG ' + this.weapons.state.current + ' ' + (d.model || '');
+      let t = 'RIG ' + this.weapons.state.current + ' ' + (d.model || '');
+      const vv = this.vehicle && this.vehicle.current;
+      if (vv) {
+        const fronts = vv.wheels.filter((w) => w.front).length;
+        t = 'DRIVE wheels=' + vv.wheels.length + ' front=' + fronts + ' rear=' + (vv.wheels.length - fronts) + ' | ' + t;
+      }
+      this._wpnTag.textContent = t;
     }
     const inp = this.ui.input;
     if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);

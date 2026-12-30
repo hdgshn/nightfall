@@ -85,6 +85,72 @@ export class Vehicle {
     // x/z signs say nothing about which wheel is which.
     const local = found.map((f) => ({ mesh: f.mesh, l: root.worldToLocal(f.p.clone()) }));
 
+    // A wheel mesh that spans the whole car is one axle shared by both wheels:
+    // rolling it turns both wheels about the car's centre line, which reads as a
+    // spinning bar. Split the geometry down the middle so each wheel gets its
+    // own hub and rolls on its own axis.
+    const splitSpans = (mesh) => {
+      const g = mesh.geometry;
+      const pos = g.attributes.position;
+      if (!pos) return null;
+      g.computeBoundingBox();
+      const bb = g.boundingBox;
+      const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+      // split along whichever geometry axis runs across the CAR, not simply the
+      // longest one: a rotated wheel mesh can be longest along its own z
+      let ax = ext.indexOf(Math.max(ext[0], ext[1], ext[2]));
+      if (root) {
+        const xw = new THREE.Vector3().setFromMatrixColumn(root.matrixWorld, 0).normalize();
+        const d = xw.transformDirection(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+        const a2 = (Math.abs(d.x) >= Math.abs(d.y) && Math.abs(d.x) >= Math.abs(d.z)) ? 0 : (Math.abs(d.y) >= Math.abs(d.z) ? 1 : 2);
+        if (ext[a2] > ext[ax] * 0.5) ax = a2;
+      }
+      const mid = [bb.min.x + ext[0] / 2, bb.min.y + ext[1] / 2, bb.min.z + ext[2] / 2][ax];
+      const src = g.index ? g.index.array : null;
+      const n = src ? src.length : pos.count;
+      const A = [], B = [];
+      const gx = (i) => ax === 0 ? pos.getX(i) : ax === 1 ? pos.getY(i) : pos.getZ(i);
+      for (let i = 0; i < n; i += 3) {
+        const i0 = src ? src[i] : i, i1 = src ? src[i + 1] : i + 1, i2 = src ? src[i + 2] : i + 2;
+        const m = (gx(i0) + gx(i1) + gx(i2)) / 3;
+        (m < mid ? A : B).push(i0, i1, i2);
+      }
+      if (!A.length || !B.length) return null;
+      return [A, B].map((list) => {
+        const ng = g.clone();
+        ng.setIndex(list);
+        ng.computeBoundingBox();
+        return ng;
+      });
+    };
+
+    this._dbg = [];
+    const expanded = [];
+    for (const f of local) {
+      const bb = new THREE.Box3().setFromObject(f.mesh);
+      const s1 = root.worldToLocal(bb.min.clone()), s2 = root.worldToLocal(bb.max.clone());
+      const wx = Math.abs(s2.x - s1.x), wy = Math.abs(s2.y - s1.y), wz = Math.abs(s2.z - s1.z);
+      const spans = wx > 1.15 * Math.max(wy, wz) && wx > 0.9;
+      (this._dbg || (this._dbg = [])).push(f.nm + ' ' + wx.toFixed(2) + '/' + wy.toFixed(2) + '/' + wz.toFixed(2) + (spans ? ' SPAN' : ''));
+      const halves = spans ? splitSpans(f.mesh) : null;
+      if (!halves) { expanded.push(f); continue; }
+      f.mesh.visible = false;
+      for (const g of halves) {
+        const m = new THREE.Mesh(g, f.mesh.material);
+        m.name = f.mesh.name;
+        m.position.copy(f.mesh.position);
+        m.quaternion.copy(f.mesh.quaternion);
+        m.scale.copy(f.mesh.scale);
+        m.castShadow = true; m.receiveShadow = true;
+        f.mesh.parent.add(m);
+        root.updateMatrixWorld(true);
+        const c = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
+        expanded.push({ mesh: m, l: root.worldToLocal(c.clone()), v: 0, nm: f.nm + '-split' });
+      }
+    }
+    local.length = 0;
+    for (const f of expanded) local.push(f);
+
     // cluster the wheels into two axles by their local z
     const axles = [];
     for (const f of local) {
