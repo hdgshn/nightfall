@@ -160,7 +160,10 @@ export class World {
     const smallMap = this.quality !== 'high';
     sc.mapSize.set(this.quality === 'high' ? 2048 : smallMap ? 512 : 1024, this.quality === 'high' ? 2048 : smallMap ? 512 : 1024);
     sc.camera.near = 1; sc.camera.far = 420;
-    const d = this.quality === 'low' ? 70 : this.quality === 'high' ? 145 : 100;
+    // tight box: the sun follows the player (see update()), so a wide box only
+    // buys blocky texels. 512 texels across 80 units is 0.16 m per texel; the
+    // old 200-unit box was 0.39 m and turned the car's shadow into a slab.
+    const d = this.quality === 'low' ? 26 : this.quality === 'high' ? 64 : 40;
     sc.camera.left = -d; sc.camera.right = d; sc.camera.top = d; sc.camera.bottom = -d;
     sc.bias = -0.0006;
     sc.normalBias = 0.04;
@@ -788,8 +791,14 @@ export class World {
   update(dt, playerPos, time) {
     this.time = time;
     if (this.sun) {
-      this.sun.target.position.set(playerPos.x, 0, playerPos.z);
-      this.sun.position.set(playerPos.x - 140, 90, playerPos.z + 120);
+      // snap to whole shadow texels, otherwise the edge crawls as he walks
+      const sc = this.sun.shadow;
+      const span = (sc.camera.right - sc.camera.left) || 80;
+      const tex = span / (sc.mapSize.x || 512);
+      const px = Math.round(playerPos.x / tex) * tex;
+      const pz = Math.round(playerPos.z / tex) * tex;
+      this.sun.target.position.set(px, 0, pz);
+      this.sun.position.set(px - 140, 90, pz + 120);
       this.sun.target.updateMatrixWorld();
     }
     // nearest street lamps get the real lights; the rest keep their glow only
