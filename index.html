@@ -28,7 +28,9 @@
         if (location.search.includes('v=' + b.v)) return;      // already on it
         var key = 'nf.reload.' + b.v;
         try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) { }
-        location.replace(location.pathname + '?v=' + encodeURIComponent(b.v) + (location.hash || ''));
+        var u = new URL(location.href);
+        u.searchParams.set('v', b.v);
+        location.replace(u.toString());
       })
       .catch(function () { });
   } catch (e) { }

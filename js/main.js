@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v21';
+export const BUILD = 'v23';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
@@ -547,7 +547,11 @@ class Game {
       const vv = this.vehicle && this.vehicle.current;
       if (vv) {
         const fronts = vv.wheels.filter((w) => w.front).length;
-        t = 'DRIVE wheels=' + vv.wheels.length + ' front=' + fronts + ' rear=' + (vv.wheels.length - fronts) + ' | ' + t;
+        const dfx = -Math.sin(vv.yaw), dfz = -Math.cos(vv.yaw);
+        const behind = (this.camera.position.x - vv.pos.x) * dfx + (this.camera.position.z - vv.pos.z) * dfz;
+        t = 'DRIVE wheels=' + vv.wheels.length + ' front=' + fronts + ' rear=' + (vv.wheels.length - fronts) +
+          ' spd=' + vv.speed.toFixed(1) + ' behind=' + behind.toFixed(1) +
+          ' upY=' + this.camera.up.y.toFixed(2) + ' roll=' + this.camera.rotation.z.toFixed(2) + ' | ' + t;
       }
       this._wpnTag.textContent = t;
     }
