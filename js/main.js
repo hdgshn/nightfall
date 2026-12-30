@@ -24,14 +24,14 @@ class Game {
   }
 
   async init() {
-    this.testMode = false;
+    this.testMode = location.search.includes('test=');
     const canvas = document.getElementById('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.autoClear = false;
@@ -332,3 +332,396 @@ game.init().catch((err) => {
   const el = document.getElementById('load-text');
   if (el) el.textContent = 'FAILED: ' + (err && err.message ? err.message : err);
 });
+
+// ---------- in-page diagnostics (?test=1) ----------
+const DIAG = { errors: [] };
+addEventListener('error', (e) => { DIAG.errors.push(String(e.message) + ' @' + (e.filename || '') + ':' + (e.lineno || '')); });
+addEventListener('unhandledrejection', (e) => { DIAG.errors.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); });
+window.__diag = DIAG;
+
+
+if (location.search.includes('test=')) {
+  game.testMode = true;
+  if (location.search.includes('test=2')) game.debugView = 'weapon';
+  const frame = () => new Promise((r) => { game.loop(); setTimeout(r, 0); });
+  const ticks = async (n) => { for (let i = 0; i < n; i++) await frame(); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  (async () => {
+    while (game.state === 'boot') await wait(150);
+    await ticks(3);
+    if (location.search.includes('wpn=1')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      game.startRun();
+      await ticks(10);
+      game.weapons.select(new URLSearchParams(location.search).get('w') || 'akm');
+      await ticks(10);
+      const poseQ = new URLSearchParams(location.search).get('pose');
+      if (poseQ) {
+        const a = poseQ.split(',').map(Number);
+        game.player.spawn(a[0], a[1], a[2] ?? Math.PI);
+        game.enemies.clear();
+        await ticks(6);
+        const dpos = document.createElement('div');
+        dpos.style.cssText = 'position:fixed;left:6px;bottom:120px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
+        dpos.textContent = 'POS ' + [game.player.pos.x, game.player.pos.z, game.player.yaw, game.player.pitch].map(v => v.toFixed(2)).join(' ');
+        document.body.appendChild(dpos);
+      }
+      if (location.search.includes('ads=1')) { game.ui.input.aim = true; await ticks(40); }
+      if (location.search.includes('sdump=1')) {
+        const rg = game.weapons.rigs[game.weapons.state.current];
+        const pp = rg.pivot.position, pr = rg.pivot.rotation;
+        const piv = rg.pivot; piv.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(piv.matrixWorld).invert();
+        const out = [];
+        rg.root.traverse(o => {
+          if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+          const g = o.geometry;
+          if (!g.boundingBox) g.computeBoundingBox();
+          const bb = g.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+          out.push([o.name || 'mesh', +bb.min.z.toFixed(3), +bb.max.z.toFixed(3), +bb.min.y.toFixed(3), +bb.max.y.toFixed(3), +bb.min.x.toFixed(3), +bb.max.x.toFixed(3), o.visible, o.material && o.material.color ? o.material.color.getHexString() : '']);
+        });
+        document.title = 'MESH ' + JSON.stringify(out) + ' SIGHT ' + JSON.stringify({
+          sight: rg.sight && { x: +rg.sight.x.toFixed(3), y: +rg.sight.y.toFixed(3), zN: +rg.sight.zNotch.toFixed(3), zP: +rg.sight.zPost.toFixed(3), yN: +rg.sight.yN.toFixed(3), yP: +rg.sight.yP.toFixed(3), zF: +rg.sight.zF.toFixed(3), zB: +rg.sight.zB.toFixed(3) },
+          pivot: [+pp.x.toFixed(3), +pp.y.toFixed(3), +pp.z.toFixed(3)],
+          rot: [+pr.x.toFixed(3), +pr.y.toFixed(3), +pr.z.toFixed(3)],
+          ads: +game.weapons.state.ads.toFixed(2),
+          cam: [game.weapons.vmCam.position.x, game.weapons.vmCam.position.y, game.weapons.vmCam.position.z, game.weapons.vmCam.fov],
+        });
+        return;
+      }
+      if (location.search.includes('look=down')) { game.player.pitch = -1.30; await ticks(6); }
+      if (location.search.includes('noarms=1')) { const rg = game.weapons.rigs[game.weapons.state.current]; if (rg.arms) rg.arms.visible = false; await ticks(3); }
+      if (location.search.includes('nolegs=1')) { if (game.weapons.legs) game.weapons.legs.visible = false; await ticks(3); }
+      if (location.search.includes('nowpn=1')) { const rg = game.weapons.rigs[game.weapons.state.current]; rg.pivot.visible = false; await ticks(3); }
+      if (location.search.includes('look=aim')) { game.player.pitch = -0.02; await ticks(6); }
+      if (location.search.includes('vm=1')) {
+        let sideCam = null;
+        if (location.search.includes('vmview=side')) {
+          sideCam = new THREE.PerspectiveCamera(40, 390 / 844, 0.01, 20);
+          sideCam.fov = 30; sideCam.updateProjectionMatrix();
+          sideCam.position.set(2.30, -0.05, 0.05);
+          sideCam.lookAt(0.02, -0.16, -0.35);
+        } else if (location.search.includes('vmview=front')) {
+          sideCam = new THREE.PerspectiveCamera(40, 390 / 844, 0.01, 20);
+          sideCam.position.set(0.02, -0.02, -1.6);
+          sideCam.lookAt(0.02, -0.16, -0.5);
+        }
+        game.loop = () => {
+          game.renderer.setClearColor(0x1a1d21, 1); game.renderer.clear();
+          if (sideCam) game.renderer.render(game.weapons.scene, sideCam); else game.weapons.render(game.renderer);
+        };
+        game.loop();
+        document.title = 'DIAG_READY';
+        return;
+      }
+      game.loop();
+      const rig = game.weapons.rig;
+      const bb = rig ? new THREE.Box3().setFromObject(rig.base) : null;
+      const out = {
+        enabled: game.weapons.enabled, state: game.state, current: game.weapons.state.current,
+        rigVisible: rig ? rig.pivot.visible : null,
+        pivotPos: rig ? rig.pivot.position.toArray().map(v => +v.toFixed(3)) : null,
+        pivotRot: rig ? rig.pivot.rotation.toArray().slice(0,3).map(v => +v.toFixed(3)) : null,
+        baseScale: rig ? rig.base.scale.toArray().map(v => +v.toFixed(3)) : null,
+        modelBox: bb ? { min: bb.min.toArray().map(v => +v.toFixed(2)), max: bb.max.toArray().map(v => +v.toFixed(2)) } : null,
+        vmCam: [game.weapons.vmCam.aspect, game.weapons.vmCam.fov, game.weapons.vmCam.position.toArray().map(v => +v.toFixed(2))],
+        sceneKids: game.weapons.scene.children.length,
+        fpBody: game.weapons.fpBody ? {
+          pos: game.weapons.fpBody.position.toArray().map(v => +v.toFixed(2)),
+          box: (() => { const b = new THREE.Box3().setFromObject(game.weapons.fpBody); return { min: b.min.toArray().map(v => +v.toFixed(2)), max: b.max.toArray().map(v => +v.toFixed(2)) }; })(),
+          clip: game.weapons.fpClipName || null,
+        } : null,
+      };
+      const rc = new THREE.Raycaster();
+      const probeNdc = (x, y) => {
+        rc.setFromCamera(new THREE.Vector2(x, y), game.camera);
+        const hits = rc.intersectObjects(game.scene.children, true).filter(h => h.object.visible);
+        const h = hits[0];
+        return h ? { name: h.object.name || h.object.type, dist: +h.distance.toFixed(2), pos: h.point.toArray().map(v => +v.toFixed(1)) } : null;
+      };
+      const el = document.elementFromPoint(195, 745);
+      out.elBottom = el ? { tag: el.tagName, id: el.id, cls: el.className, bg: getComputedStyle(el).backgroundColor, rect: [Math.round(el.getBoundingClientRect().x), Math.round(el.getBoundingClientRect().y), Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)] } : null;
+      out.hitCentreBottom = probeNdc(0.02, -0.88);
+      out.camKids = game.camera.children.map(c => {
+        const b = new THREE.Box3().setFromObject(c); const s = b.getSize(new THREE.Vector3());
+        return { n: c.name || c.type, t: c.type, sz: s.toArray().map(v => +v.toFixed(2)), p: c.position.toArray().map(v => +v.toFixed(2)), v: c.visible, m: (c.material && c.material.type) || null };
+      });
+      out.sceneTop = game.scene.children.map(c => c.name || c.type);
+      {
+        const w = game.weapons, cam = w.vmCam;
+        const proj = (o) => { const v = new THREE.Vector3(); o.getWorldPosition(v); v.project(cam); return [+((v.x + 1) * 195).toFixed(0), +((1 - v.y) * 422).toFixed(0), +v.z.toFixed(3)]; };
+        out.hands = [];
+        w.scene.traverse(o => { if (o.name === 'handR' || o.name === 'handL') out.hands.push({ n: o.name, px: proj(o) }); });
+      }
+      {
+        const pv = game.weapons.rig.pivot; pv.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(pv.matrixWorld).invert();
+        out.parts = [];
+        game.weapons.rig.base.traverse(o => {
+          if (!o.isMesh) return;
+          const b = new THREE.Box3().setFromObject(o); b.applyMatrix4(inv);
+          const mm = Array.isArray(o.material) ? o.material[0] : o.material;
+          out.parts.push({ m: (mm && mm.name) || o.name || '?', min: b.min.toArray().map(v => +v.toFixed(2)), max: b.max.toArray().map(v => +v.toFixed(2)) });
+        });
+      }
+      out.hitLeftBottom = probeNdc(-0.70, -0.75);
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (e) { }
+      document.title = 'DIAG_READY';
+      return;
+    }
+    if (location.search.includes('cars=1')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      game.startRun();
+      await ticks(6);
+      game.enemies.clear();
+      const list = (game.world.cars || []).filter(c => c.position.length() > 0);
+      const cam = new URLSearchParams(location.search);
+      if (cam.get('mode') === 'close' && list.length) {
+        // stand 3.5 m in front of a parked car and look at it
+        const live = list.filter(k => !k.userData.burnt);
+        const pool = live.length ? live : list;
+        let c = pool[0], best = 1e9;
+        for (const k of pool) { const d = k.position.distanceTo(game.player.pos); if (d < best) { best = d; c = k; } }
+        const fx = Math.sin(c.rotation.y), fz = Math.cos(c.rotation.y);
+        const px = c.position.x + fx * 4.4 + fz * 1.9, pz = c.position.z + fz * 4.4 - fx * 1.9;
+        game.player.pos.set(px, game.world.groundHeightAt(px, pz), pz);
+        game.player.yaw = Math.atan2(px - c.position.x, pz - c.position.z);
+        game.player.pitch = -0.06;
+      }
+      await ticks(8);
+      game.loop();
+      const probe = { cars: list.length, playerPos: game.player.pos.toArray().map(v => +v.toFixed(2)) };
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(probe) }); } catch (e) { }
+      document.title = 'DIAG_READY';
+      return;
+    }
+    if (location.search.includes('corpse=1')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      game.startRun();
+      await ticks(6);
+      game.enemies.clear();
+      const e = game.enemies.spawn('walker', game.player.pos.x + 0.05, game.player.pos.z + 3.4);
+      await ticks(2);
+      const bbA = new THREE.Box3().setFromObject(e.root);
+      const aliveBox = { h: +(bbA.max.y - bbA.min.y).toFixed(2), w: +(bbA.max.x - bbA.min.x).toFixed(2), yMin: +bbA.min.y.toFixed(2) };
+      const dclip = e.actions.death ? e.actions.death.getClip() : null;
+      const scaleTracks = dclip ? dclip.tracks.filter(t => t.name.endsWith('.scale')).map(t => t.name) : [];
+      window.__aliveBox = aliveBox; window.__scaleTracks = scaleTracks;
+      const dumpRig = () => {
+        const bones = [], meshes = [];
+        e.root.updateMatrixWorld(true);
+        e.root.traverse((o) => {
+          const ws = new THREE.Vector3();
+          o.getWorldScale(ws);
+          if (o.isBone && ws.x > 2) bones.push([o.name, +ws.x.toFixed(1), +ws.y.toFixed(1), +ws.z.toFixed(1)]);
+          if (o.isMesh || o.isSkinnedMesh) {
+            o.geometry.computeBoundingSphere();
+            const r = o.geometry.boundingSphere ? o.geometry.boundingSphere.radius : 0;
+            meshes.push([o.name || o.type, +ws.x.toFixed(3), +(r * ws.x).toFixed(2), !!o.isSkinnedMesh, o.visible]);
+          }
+        });
+        bones.sort((a, b) => b[1] - a[1]);
+        return { bones: bones.slice(0, 10), meshes: meshes.slice(0, 10) };
+      };
+      const bonePos = () => {
+        const out = {};
+        e.root.updateMatrixWorld(true);
+        e.root.traverse((o) => {
+          if (o.isBone && ['Root','Hips','Head','FootL','FootR','HandL','HandR','Torso','Neck'].includes(o.name)) {
+            const v = new THREE.Vector3(); o.getWorldPosition(v);
+            out[o.name] = [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+          }
+        });
+        return out;
+      };
+      const bonesAlive = bonePos();
+      const kids = [];
+      e.root.children.forEach((c) => { const ws = new THREE.Vector3(); c.getWorldScale(ws); kids.push([c.name || c.type, +ws.x.toFixed(2), c.visible, c.isSkinnedMesh ? 'skinned' : c.type]); });
+      const skinnedBox = () => {
+        const b = new THREE.Box3(); let ok = false, hasFn = null;
+        e.root.updateMatrixWorld(true);
+        e.root.traverse((o) => {
+          if (o.isSkinnedMesh) {
+            hasFn = typeof o.computeBoundingBox;
+            if (typeof o.computeBoundingBox === 'function') {
+              o.computeBoundingBox();
+              const bb = o.boundingBox.clone().applyMatrix4(o.matrixWorld);
+              b.union(bb); ok = true;
+            }
+          }
+        });
+        return ok ? { yMin: +b.min.y.toFixed(2), yMax: +b.max.y.toFixed(2), h: +(b.max.y - b.min.y).toFixed(2), w: +(b.max.x - b.min.x).toFixed(2), d: +(b.max.z - b.min.z).toFixed(2), hasFn } : { hasFn };
+      };
+      const skinAlive = skinnedBox();
+      const rigAlive = dumpRig();
+      const t0 = new URLSearchParams(location.search);
+      if (t0.get('alive') !== '1') {
+        game.enemies.damage(e, 99999, true);
+        for (let i = 0; i < 220; i++) game.updatePlaying(0.0166, i * 0.0166);
+      } else {
+        for (let i = 0; i < 4; i++) game.updatePlaying(0.0166, i * 0.0166);
+      }
+      const t = new URLSearchParams(location.search);
+      if (t.get('look') === 'down') { game.player.pitch = -0.42; }
+      const bb = new THREE.Box3().setFromObject(e.root);
+      const probe = {
+        dead: e.dead, state: e.state, deadT: +e.deadT.toFixed(2),
+        hasDeathClip: !!(e.clips && e.clips.death),
+        cur: e.current ? e.current.getClip().name : null,
+        curTime: e.current ? +e.current.time.toFixed(2) : null,
+        curDur: e.current ? +e.current.getClip().duration.toFixed(2) : null,
+        rootPos: e.root.position.toArray().map(v => +v.toFixed(2)),
+        rootScale: e.root.scale.toArray().map(v => +v.toFixed(3)),
+        innerScale: e.inner ? e.inner.scale.toArray().map(v => +v.toFixed(3)) : null,
+        bbox: { yMin: +bb.min.y.toFixed(2), yMax: +bb.max.y.toFixed(2), h: +(bb.max.y - bb.min.y).toFixed(2), w: +(bb.max.x - bb.min.x).toFixed(2), d: +(bb.max.z - bb.min.z).toFixed(2) },
+        pos: e.pos.toArray().map(v => +v.toFixed(2)),
+        cam: game.camera.position.toArray().map(v => +v.toFixed(2)),
+        enemies: game.enemies.list.length,
+        aliveBox: window.__aliveBox,
+        scaleTrackCount: window.__scaleTracks.length,
+        scaleTracks: window.__scaleTracks.slice(0, 6),
+        clipTracks: dclipTotal(),
+        rigAlive,
+        bonesAlive,
+        skinAlive,
+        skinDead: skinnedBox(),
+        bonesDead: bonePos(),
+        kids,
+        rigDead: dumpRig(),
+      };
+      function dclipTotal() { try { return e.actions.death.getClip().tracks.length; } catch (x) { return -1; } }
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(probe) }); } catch (err) { }
+      if (t.get('hide') === '1') e.root.visible = false;
+      if (t.get('view') === 'side') {
+        game.camera.position.set(e.pos.x - 1.5, 2.4, e.pos.z - 2.4);
+        game.camera.lookAt(e.pos.x, 0.35, e.pos.z + 0.5);
+        game.renderer.render(game.scene, game.camera);
+      }
+      game.loop();
+      document.title = 'DIAG_READY';
+      return;
+    }
+    if (location.search.includes('lang=ar') && window.NFI18N) window.NFI18N.setLang('ar');
+    if (location.search.includes('lang=en') && window.NFI18N) window.NFI18N.setLang('en');
+    if (location.search.includes('screen=credits')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      game.ui.show('credits');
+      await ticks(6);
+      game.loop();
+      if (location.search.includes('rects=1')) {
+        const sc = document.querySelector('#credits .set-wrap');
+        const hd = document.querySelector('#credits .brand.small');
+        const xb = document.querySelector('#credits .xbtn');
+        const rb = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left), Math.round(r.width), Math.round(r.height)]; };
+        document.title = 'RECTS ' + JSON.stringify({ wrap: rb(sc), head: rb(hd), x: rb(xb), st: sc.scrollTop, sh: sc.scrollHeight, ch: sc.clientHeight, ws: getComputedStyle(sc).paddingTop, hs: getComputedStyle(hd).lineHeight, hf: getComputedStyle(hd).fontSize });
+        return;
+      }
+      document.title = 'DIAG_READY';
+      return;
+    }
+    if (location.search.includes('screen=settings')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      game.ui.show('settings');
+      await ticks(6);
+      game.loop();
+      document.title = 'DIAG_READY';
+      return;
+    }
+    if (location.search.includes('test=2')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      const qp = new URLSearchParams(location.search);
+      const w = qp.get('w');
+      if (w) game.selectWeapon(w);
+      const rig = game.weapons.rig;
+      const f = (k, d) => (qp.has(k) ? parseFloat(qp.get(k)) : d);
+      game._poseOverride = {
+        px: f('px', 0.185), py: f('py', -0.150), pz: f('pz', -0.52),
+        rx: f('rx', 0.03), ry: f('ry', -0.07), rz: f('rz', 0.02),
+      };
+      const origUpdate = game.weapons.update.bind(game.weapons);
+      game.weapons.update = function (dt, inp, en) {
+        origUpdate(dt, inp, en);
+        const o = game._poseOverride;
+        const r = this.rig;
+        if (o && r) {
+          r.pivot.position.set(o.px, o.py, o.pz);
+          r.pivot.rotation.set(o.rx, o.ry, o.rz);
+        }
+      };
+      const o = game._poseOverride;
+      rig.pivot.position.set(o.px, o.py, o.pz);
+      rig.pivot.rotation.set(o.rx, o.ry, o.rz);
+      rig.pivot.visible = true;
+      await ticks(6);
+      game.loop();
+      try {
+        const cv = document.getElementById('gl');
+        const d = cv.toDataURL('image/png');
+        await fetch('/cap', { method: 'POST', body: d });
+      } catch (e) { }
+      document.title = 'DIAG_READY';
+      return;
+    }
+    game.startRun();
+    await ticks(6);
+    if (location.search.includes('probe=combat')) {
+      game.enemies.clear();
+      const e = game.enemies.spawn('walker', game.player.pos.x + 1.2, game.player.pos.z + 3.2);
+      const log = [];
+      let tdCalls = 0, attackFrames = 0, lastState = '';
+      const origTD = game.player.takeDamage.bind(game.player);
+      game.player.takeDamage = function (a, d) { tdCalls++; return origTD(a, d); };
+      for (let i = 0; i < 90; i++) {
+        game.updatePlaying(0.0166, i * 0.0166);
+        if (e.state === 'attack') attackFrames++;
+        if (e.state !== lastState) { lastState = e.state; log.push([i, e.state, +e.pos.distanceTo(game.player.pos).toFixed(2), Math.round(game.player.health), +e.attackWindup.toFixed(2)]); }
+      }
+      const out = { health: Math.round(game.player.health), dead: game.player.dead, tdCalls, attackFrames, log: log.slice(0, 14), errs: DIAG.errors.slice(0, 5) };
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (err) { }
+      return;
+    }
+    game.enemies.spawnWave(8, 0, 0, 55);
+    await ticks(10);
+    game.ui.input.fire = true;
+    await ticks(14);
+    game.ui.input.fire = false;
+    await ticks(4);
+    game.ui.input.aim = true;
+    await ticks(8);
+    game.ui.input.aim = false;
+    game.selectWeapon('sniper');
+    await ticks(6);
+    game.ui.input.fire = true; await ticks(3); game.ui.input.fire = false;
+    game.selectWeapon('shotgun');
+    await ticks(6);
+    game.ui.input.fire = true; await ticks(3); game.ui.input.fire = false;
+    await ticks(10);
+    if (location.search.includes('nofog')) {
+      game.scene.fog = null;
+      game.scene.background = new THREE.Color(0x556677);
+      await ticks(4);
+    }
+    const info = game.renderer.info;
+    const out = {
+      state: game.state, wave: game.wave, kills: game.kills,
+      enemies: game.enemies.list.length, alive: game.enemies.alive,
+      health: Math.round(game.player.health),
+      pos: [game.player.pos.x.toFixed(1), game.player.pos.y.toFixed(1), game.player.pos.z.toFixed(1)],
+      ammo: game.weapons.hudAmmo(), weapon: game.weapons.state.current,
+      tris: info.render.triangles, calls: info.render.calls,
+      tex: info.memory.textures, geo: info.memory.geometries,
+      errors: DIAG.errors.slice(0, 10),
+      enemyY: game.enemies.list.slice(0, 3).map((e) => [e.type, e.root.scale.x.toFixed(3), e.pos.y.toFixed(2), e.root.position.y.toFixed(2)]),
+      sceneKids: game.scene.children.length, worldKids: game.world.root.children.length, bg: !!game.scene.background, env: !!game.scene.environment, camPos: game.camera.position.toArray().map(v=>+v.toFixed(1)),
+      rigY: game.weapons.rig ? [game.weapons.rig.pivot.position.toArray().map((v) => v.toFixed(2)), game.weapons.rig.pivot.visible] : null,
+    };
+    if (!location.search.includes('quiet')) {
+      const pre = document.createElement('pre');
+      pre.id = 'diag';
+      pre.textContent = JSON.stringify(out);
+      pre.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;color:#0f0;background:#000;font-size:10px;max-width:52vw;white-space:pre-wrap';
+      document.body.appendChild(pre);
+    }
+    document.title = 'DIAG_READY';
+  })();
+}

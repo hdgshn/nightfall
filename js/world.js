@@ -70,12 +70,12 @@ export class World {
 
   _materials() {
     const M = this.mats = {};
-    M.glass = facadeMaterial('glass', { litChance: 0.5, emissive: 1.5, tile: 14 });
+    M.glass = facadeMaterial('glass', { litChance: 0.44, emissive: 2.3, tile: 14 });
     M.glass2 = facadeMaterial('glass', { litChance: 0.28, emissive: 1.0, tile: 11, tint: '#1a222b' });
-    M.office = facadeMaterial('office', { litChance: 0.46, emissive: 1.3, tile: 12 });
+    M.office = facadeMaterial('office', { litChance: 0.4, emissive: 2.0, tile: 12 });
     M.office2 = facadeMaterial('office', { litChance: 0.3, emissive: 1.0, tile: 10, tint: '#6a6357' });
-    M.brick = facadeMaterial('brick', { litChance: 0.5, emissive: 1.25, tile: 9 });
-    M.panel = facadeMaterial('panel', { litChance: 0.34, emissive: 1.0, tile: 13 });
+    M.brick = facadeMaterial('brick', { litChance: 0.46, emissive: 2.1, tile: 9 });
+    M.panel = facadeMaterial('panel', { litChance: 0.3, emissive: 1.7, tile: 13 });
     M.dark = facadeMaterial('dark', { litChance: 0.2, emissive: 0.8, tile: 10 });
 
     const loader = new THREE.TextureLoader();
@@ -117,7 +117,7 @@ export class World {
     M.rubber = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.95 });
     M.paint = new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.8 });
     M.paintY = new THREE.MeshStandardMaterial({ color: 0xd8b53a, roughness: 0.8 });
-    M.lampOn = new THREE.MeshStandardMaterial({ color: 0xffe9c0, emissive: 0xffd9a0, emissiveIntensity: 3.2, roughness: 0.4 });
+    M.lampOn = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd9a0, emissiveIntensity: 5.5, roughness: 0.4 });
     M.redLight = new THREE.MeshStandardMaterial({ color: 0xff3a2a, emissive: 0xff2a10, emissiveIntensity: 3.5 });
     M.greenLight = new THREE.MeshStandardMaterial({ color: 0x35ff7a, emissive: 0x20ff60, emissiveIntensity: 3.0 });
     M.foliage = new THREE.MeshStandardMaterial({ color: 0x2f4630, roughness: 0.9 });
@@ -144,21 +144,21 @@ export class World {
     scene.backgroundIntensity = 0.42;
     const env = pmrem.fromEquirectangular(hdr);
     scene.environment = env.texture;
-    scene.environmentIntensity = 0.7;
+    scene.environmentIntensity = 0.55;
     this.envMap = env.texture;
     hdr.dispose();
     pmrem.dispose();
 
-    scene.fog = new THREE.FogExp2(0x141820, 0.0092);
+    scene.fog = new THREE.FogExp2(0x0d1219, 0.0072);
 
     // sun — low dusk light
-    const sun = new THREE.DirectionalLight(0xff8a3c, 1.15);
-    sun.position.set(-140, 90, 120);
+    const sun = new THREE.DirectionalLight(0xffb072, 2.75);
+    sun.position.set(138, 104, 168);
     sun.castShadow = this.quality !== 'low';
     const sc = sun.shadow;
     sc.mapSize.set(this.quality === 'high' ? 2048 : 1024, this.quality === 'high' ? 2048 : 1024);
-    sc.camera.near = 1; sc.camera.far = 420;
-    const d = 120;
+    sc.camera.near = 1; sc.camera.far = 520;
+    const d = 145;
     sc.camera.left = -d; sc.camera.right = d; sc.camera.top = d; sc.camera.bottom = -d;
     sc.bias = -0.0006;
     sc.normalBias = 0.04;
@@ -166,12 +166,12 @@ export class World {
     scene.add(sun.target);
     this.sun = sun;
 
-    const hemi = new THREE.HemisphereLight(0x5a7692, 0x1a1512, 0.42);
+    const hemi = new THREE.HemisphereLight(0x33506f, 0x0f0c09, 0.17);
     scene.add(hemi);
     this.hemi = hemi;
 
     // cold fill from the opposite side
-    const fill = new THREE.DirectionalLight(0x6f8fb5, 0.35);
+    const fill = new THREE.DirectionalLight(0x5b7ba8, 0.12);
     fill.position.set(120, 60, -140);
     scene.add(fill);
     this.fill = fill;
@@ -410,14 +410,53 @@ export class World {
     }
     // a few real lights near the middle of the map
     lampPositions.sort((a, b) => (a[0] ** 2 + a[2] ** 2) - (b[0] ** 2 + b[2] ** 2));
-    const nLights = this.quality === 'low' ? 3 : 7;
+    const nLights = this.quality === 'low' ? 4 : 10;
     for (let i = 0; i < Math.min(nLights, lampPositions.length); i++) {
       const [x, y, z] = lampPositions[i];
-      const pl = new THREE.PointLight(0xffd9a0, 26, 26, 2);
-      pl.position.set(x, y, z);
+      const pl = new THREE.PointLight(0xffcf92, 120, 34, 2);
+      pl.position.set(x, y - 0.15, z);
       this.root.add(pl);
       this.lights.push(pl);
     }
+    // warm pool on the asphalt under every lamp, so the street reads as lit
+    // from a distance where the real lights do not reach
+    const poolTex = (() => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 128;
+      const cx = cv.getContext('2d');
+      const rg = cx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      rg.addColorStop(0, 'rgba(255,214,150,0.95)');
+      rg.addColorStop(0.35, 'rgba(255,188,116,0.42)');
+      rg.addColorStop(0.7, 'rgba(255,168,96,0.12)');
+      rg.addColorStop(1, 'rgba(255,150,80,0)');
+      cx.fillStyle = rg;
+      cx.fillRect(0, 0, 128, 128);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const poolGeo = new THREE.PlaneGeometry(20, 20);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: poolTex, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, opacity: 1.0, fog: true,
+    });
+    const pools = new THREE.Group();
+    const gtex = glowTexture('#fff2d0', 'rgba(255,150,60,0)');
+    const gmat = new THREE.SpriteMaterial({ map: gtex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 });
+    for (const [x, y, z] of lampPositions) {
+      const sp = new THREE.Sprite(gmat);
+      sp.position.set(x, y + 0.05, z);
+      sp.scale.set(4.6, 4.6, 1);
+      pools.add(sp);
+    }
+    for (const [x, , z] of lampPositions) {
+      const m = new THREE.Mesh(poolGeo, poolMat);
+      m.position.set(x, this.groundHeightAt(x, z) + 0.03, z);
+      m.renderOrder = 2;
+      pools.add(m);
+    }
+    this.root.add(pools);
 
     // ---- traffic lights ----
     for (const bl of this.blocks) {

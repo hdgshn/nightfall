@@ -127,10 +127,11 @@ export function makeFacade(style, opts = {}) {
 export function facadeMaterial(style, opts = {}) {
   const { map, emissive } = makeFacade(style, opts);
   const isGlass = style === 'glass';
+  const warm = opts.warm ?? (style === 'brick' ? 0xffab5e : style === 'office' ? 0xffd2a0 : style === 'panel' ? 0xffc07a : 0xffcb92);
   const m = new THREE.MeshStandardMaterial({
     map,
     emissiveMap: emissive,
-    emissive: new THREE.Color(0xffffff),
+    emissive: new THREE.Color(warm),
     emissiveIntensity: opts.emissive ?? 1.0,
     roughness: isGlass ? 0.12 : (style === 'brick' ? 0.92 : 0.78),
     metalness: isGlass ? 0.55 : 0.06,
