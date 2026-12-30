@@ -23,8 +23,10 @@
   window.NF_BUILD = q.get('v') || '';
   function boot(v) {
     window.NF_BUILD = v;
-    var chip = document.getElementById('build-chip');
-    if (chip) chip.textContent = v;
+    var chip = document.getElementById('ver');
+    if (chip) chip.textContent = v + ' \u00b7 STAGE 1';
+    var lob = document.getElementById('lob-ver');
+    if (lob) lob.textContent = v;
     var l = document.createElement('link');
     l.rel = 'stylesheet';
     l.href = 'css/style.css?v=' + v;
@@ -93,7 +95,7 @@
   </div>
   <div class="menu-foot">
     <span>CREATED BY ENG. FADY MERZK</span>
-    <span id="ver">v1.0 · STAGE 1</span>
+    <span id="ver">STAGE 1</span>
   </div>
 </div>
 
