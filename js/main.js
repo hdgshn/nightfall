@@ -348,7 +348,7 @@ if (location.search.includes('test=')) {
   (async () => {
     while (game.state === 'boot') await wait(150);
     await ticks(3);
-    if (location.search.includes('test=2')) { await ticks(4); document.title = 'DIAG_READY'; return; }
+    if (location.search.includes('test=2')) { document.querySelectorAll('.screen').forEach(el=>el.classList.add('hidden')); await ticks(6); document.title = 'DIAG_READY'; return; }
     game.startRun();
     await ticks(6);
     game.enemies.spawnWave(8, 0, 0, 55);

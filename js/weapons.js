@@ -196,11 +196,11 @@ export class Weapons {
       root.position.sub(center);
       const holder = new THREE.Group();
       holder.add(root);
-      if (size.x > size.z) holder.rotation.y = Math.PI / 2; // make it point along Z
+      if (size.x > size.z) holder.rotation.y = -Math.PI / 2; // make it point along Z
       // scale so the weapon is roughly 1.05 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
-      const s = 0.62 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
+      const s = 0.42 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
       holder.scale.setScalar(s);
       // push the model forward so the stock sits at the pivot origin
       const lengthAlongZ = size.x > size.z ? size.x : size.z;
@@ -398,7 +398,7 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.20, -0.175, -0.46),
+      pos: new THREE.Vector3(0.19, -0.16, -0.52),
       rot: new THREE.Euler(0.015, -0.05, 0.02),
     };
     const ads = {
