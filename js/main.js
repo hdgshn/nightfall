@@ -26,7 +26,7 @@ class Game {
   async init() {
     this.testMode = location.search.includes('test=');
     const canvas = document.getElementById('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -78,8 +78,7 @@ class Game {
     addEventListener('pointerdown', unlock, { once: true });
     addEventListener('keydown', unlock, { once: true });
 
-    // show touch controls on touch devices
-    if (isTouch()) this.ui.touch.classList.remove('hidden');
+    // touch controls belong to gameplay only: startRun shows them, every screen hides them
 
     this.loop();
   }
@@ -348,9 +347,59 @@ if (location.search.includes('test=')) {
   (async () => {
     while (game.state === 'boot') await wait(150);
     await ticks(3);
-    if (location.search.includes('test=2')) { document.querySelectorAll('.screen').forEach(el=>el.classList.add('hidden')); await ticks(6); document.title = 'DIAG_READY'; return; }
+    if (location.search.includes('test=2')) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+      const qp = new URLSearchParams(location.search);
+      const w = qp.get('w');
+      if (w) game.selectWeapon(w);
+      const rig = game.weapons.rig;
+      const f = (k, d) => (qp.has(k) ? parseFloat(qp.get(k)) : d);
+      game._poseOverride = {
+        px: f('px', 0.185), py: f('py', -0.150), pz: f('pz', -0.52),
+        rx: f('rx', 0.03), ry: f('ry', -0.07), rz: f('rz', 0.02),
+      };
+      const origUpdate = game.weapons.update.bind(game.weapons);
+      game.weapons.update = function (dt, inp, en) {
+        origUpdate(dt, inp, en);
+        const o = game._poseOverride;
+        const r = this.rig;
+        if (o && r) {
+          r.pivot.position.set(o.px, o.py, o.pz);
+          r.pivot.rotation.set(o.rx, o.ry, o.rz);
+        }
+      };
+      const o = game._poseOverride;
+      rig.pivot.position.set(o.px, o.py, o.pz);
+      rig.pivot.rotation.set(o.rx, o.ry, o.rz);
+      rig.pivot.visible = true;
+      await ticks(6);
+      game.loop();
+      try {
+        const cv = document.getElementById('gl');
+        const d = cv.toDataURL('image/png');
+        await fetch('/cap', { method: 'POST', body: d });
+      } catch (e) { }
+      document.title = 'DIAG_READY';
+      return;
+    }
     game.startRun();
     await ticks(6);
+    if (location.search.includes('probe=combat')) {
+      game.enemies.clear();
+      const e = game.enemies.spawn('walker', game.player.pos.x + 1.2, game.player.pos.z + 3.2);
+      const log = [];
+      let tdCalls = 0, attackFrames = 0, lastState = '';
+      const origTD = game.player.takeDamage.bind(game.player);
+      game.player.takeDamage = function (a, d) { tdCalls++; return origTD(a, d); };
+      for (let i = 0; i < 520; i++) {
+        game.updatePlaying(0.0166, i * 0.0166);
+        if (e.state === 'attack') attackFrames++;
+        if (e.state !== lastState) { lastState = e.state; log.push([i, e.state, +e.pos.distanceTo(game.player.pos).toFixed(2), Math.round(game.player.health), +e.attackWindup.toFixed(2)]); }
+      }
+      const out = { health: Math.round(game.player.health), dead: game.player.dead, tdCalls, attackFrames, log: log.slice(0, 14), errs: DIAG.errors.slice(0, 5) };
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (err) { }
+      return;
+    }
     game.enemies.spawnWave(8, 0, 0, 55);
     await ticks(10);
     game.ui.input.fire = true;

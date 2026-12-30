@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:0;background:#000;overflow:hidden}iframe{border:0;display:block}</style>
+</head><body>
+<script>
+const q = new URLSearchParams(location.search);
+const w = parseInt(q.get('w') || '360', 10), h = parseInt(q.get('h') || '640', 10);
+async function clean(){
+  try { const rs = await navigator.serviceWorker.getRegistrations(); for (const r of rs) await r.unregister(); } catch(e){}
+  try { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } catch(e){}
+}
+clean().then(()=>{
+const f = document.createElement('iframe');
+f.width = w; f.height = h; f.style.width = w + 'px'; f.style.height = h + 'px';
+f.src = 'index.html' + (q.get('q') ? '?' + q.get('q') : '');
+document.body.appendChild(f);
+});
+</script>
+</body></html>

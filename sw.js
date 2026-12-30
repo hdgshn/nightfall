@@ -1,5 +1,5 @@
 /* NIGHTFALL service worker: offline shell + runtime cache for the game payload */
-const CACHE = 'nightfall-v1';
+const CACHE = 'nightfall-v2';
 const SHELL = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/main.js', './js/world.js', './js/player.js', './js/weapons.js', './js/enemies.js',
