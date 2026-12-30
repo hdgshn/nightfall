@@ -1,0 +1,29 @@
+Nice Labs Asset License - Kestrel Free FPS Rifle
+28 December 2026
+
+For copies obtained directly from Nice Labs on itch.io
+
+You may use and modify the supplied assets in personal and commercial games,
+applications, films, renders and other finished creative projects. This permission
+is non-exclusive, carries no recurring royalty, and does not require attribution.
+
+You may share source assets privately with collaborators working on your project.
+They may use those files only for that project and must not redistribute them
+independently. Finished projects may be sold and distributed.
+
+Do not resell, share, sublicense or redistribute the models, textures, scripts or
+modified assets as standalone assets, an asset library, templates or a competing
+source collection. Assets included in a distributed game or application must be
+part of that project. Do not offer them as reusable source downloads.
+
+Nice Labs retains ownership of its original work. This license grants no
+rights in third-party trademarks or brands.
+
+This license covers Kestrel Free.glb, including its textures, animated arms and
+the Shoot and Reload clips. The browser demo and its sounds are for preview.
+The full First Person Arsenal collection is supplied separately.
+
+Mandatory consumer rights remain unaffected.
+
+For copies obtained through another marketplace, the license presented by that
+marketplace for that acquisition applies. This file does not replace those terms.

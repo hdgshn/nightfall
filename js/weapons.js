@@ -7,7 +7,7 @@ import { muzzleTexture, smokeTexture, holeTexture, bloodTexture, glowTexture, fl
 
 export const WEAPONS = {
   akm: {
-    id: 'akm', name: 'AKM', type: 'ASSAULT RIFLE', model: 'assets/models/akm.glb',
+    id: 'akm', name: 'AKM', type: 'ASSAULT RIFLE', model: 'assets/models/kestrel.glb', raw: true,
     mag: 30, reserve: 210, rpm: 600, dmg: 27, auto: true, pellets: 1,
     spread: 0.0075, adsSpread: 0.0018, recoil: 0.019, recoilY: 0.006,
     range: 220, sound: 'akm', reloadTime: 2.1, adsFov: 62, scope: false, rotY: -Math.PI / 2,
@@ -469,6 +469,29 @@ export class Weapons {
           if (sm.parent) { sm.parent.add(m); sm.parent.remove(sm); }
         }
       }
+      if (def.raw) {
+        // The Kestrel GLB is one authored object: rifle plus skinned arms, already
+        // in the right relative position. So transform the RIG as a unit - one
+        // scale from the combined bounds, one centring of the whole root - and
+        // never touch the rifle meshes on their own, which is what pulled the
+        // hands off the handguard in earlier attempts.
+        root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+        root.updateMatrixWorld(true);
+        const whole = new THREE.Box3().setFromObject(root);
+        const wsz = whole.getSize(new THREE.Vector3());
+        const wc = whole.getCenter(new THREE.Vector3());
+        const one = 0.95 / Math.max(wsz.x, wsz.y, wsz.z, 1e-6);
+        const pivot = new THREE.Group();
+        pivot.add(root);
+        root.scale.setScalar(one);
+        root.position.set(-wc.x * one, -wc.y * one, -wc.z * one);
+        this.scene.add(pivot);
+        const r = { id: def.id, def, root, pivot, holder: root, base: root, muzzle: null, box: null, len: 0.62, raw: true };
+        root.traverse((o) => { if (!r.muzzle && /muzzle/i.test(o.name || '')) r.muzzle = o; });
+        this.rigs[def.id] = r;
+        onProgress && onProgress((i + 1) / keys.length, def.name);
+        continue;
+      }
       // normalise: centre at origin, longest axis along -Z
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3(); box.getSize(size);
@@ -629,7 +652,7 @@ export class Weapons {
       base.add(mz);
       this.rigs[k].muzzle = mz;
       this.rigs[k].len = shifted.max.z - shifted.min.z;
-      this._buildArms(this.rigs[k]);
+      if (!this.rigs[k].raw) this._buildArms(this.rigs[k]);
       onProgress && onProgress((i + 1) / keys.length, def.name);
     }
     this.select('akm', true);
@@ -815,13 +838,12 @@ export class Weapons {
     s.kick += s.kickVel * dt;
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
-    const hip = {
-      // butt bottom right, muzzle far and small: the weapon runs parallel to the
-      // camera axis and only leans in a couple of degrees, so the barrel recedes
-      // into the screen instead of lying across it
-      pos: new THREE.Vector3(0.145, -0.232, -0.58),
-      rot: new THREE.Euler(0.010, 0.000, 0.000),
-    };
+    const hip = def.raw
+      ? { pos: new THREE.Vector3(0.160, -0.240, -0.62), rot: new THREE.Euler(0.010, 0.000, 0) }
+      : {
+        pos: new THREE.Vector3(0.145, -0.232, -0.58),
+        rot: new THREE.Euler(0.010, 0.000, 0.000),
+      };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
       pos: new THREE.Vector3(0.0, -0.072, -0.50),
