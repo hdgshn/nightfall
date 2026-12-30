@@ -1,0 +1,348 @@
+// NIGHTFALL — UI, HUD, touch controls
+import { clamp, isTouch } from './utils.js';
+import { WEAPONS } from './weapons.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.screens = ['loading', 'menu', 'arsenal', 'settings', 'credits', 'pause', 'dead'];
+    this.el = {};
+    for (const s of this.screens) this.el[s] = $(s);
+    this.hud = $('hud');
+    this.touch = $('touch');
+    this.input = {
+      keys: {}, moveX: 0, moveZ: 0, touchActive: false, lookDX: 0, lookDY: 0,
+      fire: false, aim: false, jump: false, crouch: false, sprint: false, reload: false, swap: false,
+      touchSens: 1,
+    };
+    this.settings = this._loadSettings();
+    this._bindMenu();
+    this._bindSettings();
+    this._bindTouch();
+    this._bindDesktop();
+    this.buildArsenal();
+    this.minimap = $('minimap');
+    this.mmCtx = this.minimap.getContext('2d');
+    this.hudCache = {};
+  }
+
+  // ---------- settings ----------
+  _loadSettings() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('nightfall.settings') || '{}'); } catch (e) { }
+    return Object.assign({ quality: 'med', shadows: 'high', fov: 85, sens: 1, vol: 0.8, tsens: 1, gore: 'on' }, s);
+  }
+  saveSettings() {
+    try { localStorage.setItem('nightfall.settings', JSON.stringify(this.settings)); } catch (e) { }
+  }
+  _bindSettings() {
+    const s = this.settings;
+    const q = $('set-quality'), sh = $('set-shadows'), fov = $('set-fov'), sens = $('set-sens'),
+      vol = $('set-vol'), ts = $('set-tsens'), gore = $('set-gore');
+    q.value = s.quality; sh.value = s.shadows; fov.value = s.fov; sens.value = s.sens; vol.value = s.vol; ts.value = s.tsens; gore.value = s.gore;
+    $('set-fov-v').textContent = s.fov; $('set-sens-v').textContent = Number(s.sens).toFixed(2);
+    $('set-vol-v').textContent = Math.round(s.vol * 100); $('set-tsens-v').textContent = Number(s.tsens).toFixed(2);
+    const apply = () => {
+      s.fov = +fov.value; s.sens = +sens.value; s.vol = +vol.value; s.tsens = +ts.value;
+      s.gore = gore.value; s.quality = q.value; s.shadows = sh.value;
+      $('set-fov-v').textContent = s.fov; $('set-sens-v').textContent = s.sens.toFixed(2);
+      $('set-vol-v').textContent = Math.round(s.vol * 100); $('set-tsens-v').textContent = s.tsens.toFixed(2);
+      this.input.touchSens = s.tsens;
+      this.saveSettings();
+      this.game.applySettings(s);
+    };
+    [q, sh, fov, sens, vol, ts, gore].forEach((el) => el.addEventListener('input', apply));
+  }
+
+  // ---------- menu ----------
+  _bindMenu() {
+    document.querySelectorAll('[data-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.act;
+        this.game.audio.ui();
+        switch (act) {
+          case 'play': this.game.startRun(); break;
+          case 'arsenal': this.show('arsenal'); break;
+          case 'settings': this.prevScreen = this.current; this.show('settings'); break;
+          case 'credits': this.show('credits'); break;
+          case 'online': this.toast('ONLINE SQUADS ARRIVE IN STAGE 2'); break;
+          case 'back': this.show(this.prevScreen && this.prevScreen !== 'settings' ? this.prevScreen : 'menu'); break;
+          case 'resume': this.game.resume(); break;
+          case 'quit': this.game.quitToMenu(); break;
+          case 'retry': this.game.startRun(); break;
+        }
+      });
+    });
+  }
+
+  show(id) {
+    for (const s of this.screens) if (this.el[s]) this.el[s].classList.toggle('hidden', s !== id);
+    if (id !== 'loading') this.current = id;
+    if (id === 'menu' || id === 'arsenal' || id === 'settings' || id === 'credits') {
+      this.hud.classList.add('hidden');
+      this.touch.classList.add('hidden');
+    }
+  }
+
+  setLoading(p, label) {
+    $('load-fill').style.right = `${Math.round((1 - p) * 100)}%`;
+    if (label) $('load-text').textContent = label.toUpperCase();
+  }
+
+  // ---------- arsenal ----------
+  buildArsenal() {
+    const grid = $('ar-grid');
+    grid.innerHTML = '';
+    for (const id of Object.keys(WEAPONS)) {
+      const w = WEAPONS[id];
+      const card = document.createElement('div');
+      card.className = 'wcard' + (this.game.weapons && this.game.weapons.state.current === id ? ' sel' : '');
+      card.dataset.weapon = id;
+      card.innerHTML = `
+        <div class="wtype">${w.type}</div>
+        <h3>${w.name}</h3>
+        <div class="wstats">
+          ${Object.entries(w.stats).map(([k, v]) => `<div class="wstat"><span>${k.toUpperCase()}</span><i><b style="width:${v}%"></b></i></div>`).join('')}
+        </div>
+        <div class="wdesc">${w.desc}</div>`;
+      card.addEventListener('click', () => {
+        this.game.audio.ui();
+        this.game.selectWeapon(id);
+        grid.querySelectorAll('.wcard').forEach((c) => c.classList.toggle('sel', c.dataset.weapon === id));
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  // ---------- touch ----------
+  _bindTouch() {
+    const inp = this.input;
+    const stickZone = $('stick-zone'), base = $('stick-base'), knob = $('stick-knob'), look = $('look-zone');
+    let stickId = null, originX = 0, originY = 0;
+    const R = 60;
+
+    const startStick = (e) => {
+      const t = e.changedTouches ? e.changedTouches[0] : e;
+      stickId = t.identifier ?? 'mouse';
+      const rect = stickZone.getBoundingClientRect();
+      originX = t.clientX; originY = t.clientY;
+      base.style.display = 'block';
+      base.style.left = (t.clientX - rect.left) + 'px';
+      base.style.bottom = (rect.bottom - t.clientY) + 'px';
+      knob.style.transform = 'translate(-50%,-50%)';
+      inp.touchActive = true;
+    };
+    const moveStick = (e) => {
+      if (stickId === null) return;
+      const t = Array.from(e.changedTouches || [e]).find((x) => (x.identifier ?? 'mouse') === stickId);
+      if (!t) return;
+      let dx = t.clientX - originX, dy = t.clientY - originY;
+      const d = Math.hypot(dx, dy);
+      if (d > R) { dx = (dx / d) * R; dy = (dy / d) * R; }
+      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      inp.moveX = dx / R;
+      inp.moveZ = dy / R;
+    };
+    const endStick = () => {
+      stickId = null; base.style.display = 'none';
+      inp.moveX = 0; inp.moveZ = 0; inp.touchActive = false;
+    };
+    stickZone.addEventListener('touchstart', (e) => { e.preventDefault(); startStick(e); }, { passive: false });
+    stickZone.addEventListener('touchmove', (e) => { e.preventDefault(); moveStick(e); }, { passive: false });
+    stickZone.addEventListener('touchend', (e) => { e.preventDefault(); endStick(); }, { passive: false });
+    stickZone.addEventListener('touchcancel', endStick);
+
+    let lookId = null, lastX = 0, lastY = 0;
+    look.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      if (lookId !== null) return;
+      lookId = t.identifier; lastX = t.clientX; lastY = t.clientY;
+    }, { passive: false });
+    look.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier !== lookId) continue;
+        inp.lookDX += (t.clientX - lastX);
+        inp.lookDY += (t.clientY - lastY);
+        lastX = t.clientX; lastY = t.clientY;
+      }
+    }, { passive: false });
+    const endLook = (e) => {
+      for (const t of (e.changedTouches || [])) if (t.identifier === lookId) lookId = null;
+    };
+    look.addEventListener('touchend', endLook);
+    look.addEventListener('touchcancel', endLook);
+
+    const hold = (el, on, off) => {
+      el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); on(); }, { passive: false });
+      el.addEventListener('touchend', (e) => { e.preventDefault(); e.stopPropagation(); off && off(); }, { passive: false });
+      el.addEventListener('touchcancel', () => off && off());
+    };
+    hold($('t-fire'), () => { inp.fire = true; }, () => { inp.fire = false; });
+    hold($('t-aim'), () => { inp.aim = !inp.aim; }, null);
+    hold($('t-reload'), () => { inp.reload = true; }, () => { inp.reload = false; });
+    hold($('t-jump'), () => { inp.jump = true; }, null);
+    hold($('t-crouch'), () => { inp.crouch = !inp.crouch; }, null);
+    hold($('t-swap'), () => { inp.swap = true; }, null);
+    hold($('t-sprint'), () => { inp.sprint = !inp.sprint; }, null);
+  }
+
+  // ---------- desktop ----------
+  _bindDesktop() {
+    const canvas = document.getElementById('gl');
+    const inp = this.input;
+    addEventListener('keydown', (e) => {
+      inp.keys[e.code] = true;
+      if (e.code === 'KeyR') inp.reload = true;
+      if (e.code === 'Digit1') this.game.selectWeapon('akm');
+      if (e.code === 'Digit2') this.game.selectWeapon('sniper');
+      if (e.code === 'Digit3') this.game.selectWeapon('shotgun');
+      if (e.code === 'KeyQ') inp.swap = true;
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') inp.crouch = !inp.crouch;
+      if (e.code === 'ShiftLeft') inp.sprint = true;
+      if (e.code === 'Space') inp.jump = true;
+      if (e.code === 'Escape') this.game.togglePause();
+    });
+    addEventListener('keyup', (e) => {
+      inp.keys[e.code] = false;
+      if (e.code === 'ShiftLeft') inp.sprint = false;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.game.state !== 'playing') return;
+      if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; }
+      if (e.button === 0) inp.fire = true;
+      if (e.button === 2) inp.aim = true;
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) inp.fire = false;
+      if (e.button === 2) inp.aim = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas) return;
+      inp.lookDX += e.movementX * this.settings.sens;
+      inp.lookDY += e.movementY * this.settings.sens;
+    });
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement !== canvas && this.game.state === 'playing') this.game.pause();
+    });
+    addEventListener('wheel', (e) => { if (this.game.state === 'playing') inp.swap = true; }, { passive: true });
+  }
+
+  consumeLook() {
+    const d = { dx: this.input.lookDX, dy: this.input.lookDY };
+    this.input.lookDX = 0; this.input.lookDY = 0;
+    return d;
+  }
+
+  // ---------- HUD ----------
+  updateHud(state) {
+    const hp = Math.max(0, Math.round(state.health));
+    if (this.hudCache.hp !== hp) {
+      $('hp-fill').style.width = hp + '%';
+      $('hp-num').textContent = hp;
+      this.hudCache.hp = hp;
+    }
+    const ar = Math.round(state.armor);
+    if (this.hudCache.ar !== ar) { $('ar-fill').style.width = ar + '%'; this.hudCache.ar = ar; }
+    const a = state.ammo;
+    if (this.hudCache.mag !== a.mag || this.hudCache.res !== a.reserve) {
+      $('ammo-mag').textContent = a.mag;
+      $('ammo-res').textContent = '/ ' + a.reserve;
+      $('ammo-mag').parentElement.classList.toggle('low', a.mag <= Math.max(1, Math.round(a.mag * 0.15)));
+      this.hudCache.mag = a.mag; this.hudCache.res = a.reserve;
+    }
+    if (this.hudCache.wname !== a.name) { $('wpn-name').textContent = a.name; this.hudCache.wname = a.name; }
+    if (this.hudCache.wave !== state.wave) { $('wave-num').textContent = state.wave; this.hudCache.wave = state.wave; }
+    // weapon slots
+    if (this.hudCache.slots !== state.weaponId) {
+      const ids = Object.keys(WEAPONS);
+      $('wpn-slots').innerHTML = ids.map((id) => `<i class="wslot${id === state.weaponId ? ' on' : ''}"></i>`).join('');
+      this.hudCache.slots = state.weaponId;
+    }
+    $('crosshair').classList.toggle('ads', state.ads > 0.6);
+    $('scope').classList.toggle('hidden', !state.scoped);
+  }
+
+  hitMarker(kill = false) {
+    const hm = $('hitmark');
+    hm.classList.add('on');
+    hm.classList.toggle('kill', kill);
+    clearTimeout(this._hmT);
+    this._hmT = setTimeout(() => hm.classList.remove('on'), kill ? 220 : 110);
+  }
+
+  damageFlash() {
+    const v = $('dmg-vignette');
+    v.style.opacity = 0.9;
+    clearTimeout(this._dmgT);
+    this._dmgT = setTimeout(() => { v.style.opacity = 0; }, 180);
+  }
+
+  killFeed(text) {
+    const kf = $('killfeed');
+    const d = document.createElement('div');
+    d.className = 'kf';
+    d.textContent = text;
+    kf.appendChild(d);
+    setTimeout(() => d.remove(), 3400);
+    while (kf.children.length > 4) kf.firstChild.remove();
+  }
+
+  toast(msg, ms = 1800) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.style.opacity = 1;
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(() => { t.style.opacity = 0; }, ms);
+  }
+
+  prompt(msg) {
+    const p = $('prompt');
+    if (!msg) { p.classList.add('hidden'); return; }
+    p.textContent = msg;
+    p.classList.remove('hidden');
+  }
+
+  // ---------- minimap ----------
+  drawMinimap(world, player, enemies) {
+    const c = this.mmCtx, W = this.minimap.width, H = this.minimap.height;
+    const range = 90; // metres shown
+    const scale = W / (range * 2);
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(6,9,13,.85)';
+    c.fillRect(0, 0, W, H);
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.rotate(player.yaw);
+    // blocks
+    c.fillStyle = 'rgba(90,100,112,.35)';
+    for (const b of world.blocks) {
+      const x = (b.minX - player.pos.x) * scale, y = (b.minZ - player.pos.z) * scale;
+      const w = (b.maxX - b.minX) * scale, h = (b.maxZ - b.minZ) * scale;
+      c.fillRect(x, y, w, h);
+    }
+    // enemies
+    for (const e of enemies.list) {
+      if (e.dead) continue;
+      const x = (e.pos.x - player.pos.x) * scale, y = (e.pos.z - player.pos.z) * scale;
+      if (Math.hypot(x, y) > W / 2 - 4) continue;
+      c.fillStyle = e.type === 'brute' ? '#ff7a1a' : '#ff3a3a';
+      c.beginPath(); c.arc(x, y, e.type === 'brute' ? 3.2 : 2.2, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+    // player arrow
+    c.save();
+    c.translate(W / 2, H / 2);
+    c.fillStyle = '#5fd0ff';
+    c.beginPath(); c.moveTo(0, -6); c.lineTo(4.5, 5); c.lineTo(0, 2.5); c.lineTo(-4.5, 5); c.closePath(); c.fill();
+    c.restore();
+    // frame
+    c.strokeStyle = 'rgba(255,255,255,.25)';
+    c.lineWidth = 1;
+    c.strokeRect(0.5, 0.5, W - 1, H - 1);
+  }
+}

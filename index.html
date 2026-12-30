@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07090d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>NIGHTFALL: Dead City</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+<canvas id="gl"></canvas>
+
+<!-- ============ LOADING ============ -->
+<div id="loading" class="screen">
+  <div class="load-wrap">
+    <div class="brand small">NIGHTFALL</div>
+    <div class="load-sub">DEAD CITY</div>
+    <div class="load-bar"><i id="load-fill"></i></div>
+    <div class="load-text" id="load-text">BOOTING…</div>
+  </div>
+</div>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="menu" class="screen hidden">
+  <div class="menu-scrim"></div>
+  <div class="menu-inner">
+    <div class="menu-left">
+      <div class="logo">
+        <div class="logo-main">NIGHTFALL</div>
+        <div class="logo-sub">DEAD CITY</div>
+      </div>
+      <div class="tagline">The city fell in one night. Nobody came to save it.</div>
+      <nav class="menu-buttons">
+        <button class="mbtn primary" data-act="play"><span class="mb-t">DEPLOY</span><span class="mb-s">Survive the dead city</span></button>
+        <button class="mbtn" data-act="arsenal"><span class="mb-t">ARSENAL</span><span class="mb-s">Weapons &amp; loadout</span></button>
+        <button class="mbtn locked" data-act="online"><span class="mb-t">ONLINE</span><span class="mb-s">Squads &amp; rooms — incoming</span></button>
+        <button class="mbtn" data-act="settings"><span class="mb-t">SETTINGS</span><span class="mb-s">Graphics, audio, controls</span></button>
+        <button class="mbtn ghost" data-act="credits"><span class="mb-t">CREDITS</span></button>
+      </nav>
+    </div>
+    <div class="menu-right">
+      <div class="panel-card">
+        <div class="pc-title">SURVIVOR</div>
+        <div class="pc-row"><span>BEST WAVE</span><b id="stat-wave">0</b></div>
+        <div class="pc-row"><span>BEST KILLS</span><b id="stat-kills">0</b></div>
+        <div class="pc-row"><span>PLAYER</span><b id="stat-name">SURVIVOR</b></div>
+      </div>
+    </div>
+  </div>
+  <div class="menu-foot">
+    <span>CREATED BY ENG. FADY MERZK</span>
+    <span id="ver">v1.0 · STAGE 1</span>
+  </div>
+</div>
+
+<!-- ============ ARSENAL ============ -->
+<div id="arsenal" class="screen hidden">
+  <div class="menu-scrim"></div>
+  <div class="ar-wrap">
+    <div class="ar-head">
+      <div class="brand small">ARSENAL</div>
+      <button class="xbtn" data-act="back">CLOSE</button>
+    </div>
+    <div class="ar-grid" id="ar-grid"></div>
+    <div class="ar-foot">Every weapon is modelled, animated and scoped. Pick one before you deploy, or switch in the field with <b>1</b> <b>2</b> <b>3</b>.</div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="settings" class="screen hidden">
+  <div class="menu-scrim"></div>
+  <div class="set-wrap">
+    <div class="ar-head">
+      <div class="brand small">SETTINGS</div>
+      <button class="xbtn" data-act="back">CLOSE</button>
+    </div>
+    <div class="set-grid">
+      <label class="set-row"><span>Graphics quality</span>
+        <select id="set-quality"><option value="low">Low (fast)</option><option value="med" selected>Medium</option><option value="high">High</option></select>
+      </label>
+      <label class="set-row"><span>Shadows</span>
+        <select id="set-shadows"><option value="off">Off</option><option value="low">Low</option><option value="high" selected>High</option></select>
+      </label>
+      <label class="set-row"><span>Field of view</span>
+        <input id="set-fov" type="range" min="65" max="105" step="1" value="85"><b id="set-fov-v">85</b>
+      </label>
+      <label class="set-row"><span>Mouse sensitivity</span>
+        <input id="set-sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><b id="set-sens-v">1.00</b>
+      </label>
+      <label class="set-row"><span>Master volume</span>
+        <input id="set-vol" type="range" min="0" max="1" step="0.05" value="0.8"><b id="set-vol-v">80</b>
+      </label>
+      <label class="set-row"><span>Look sensitivity (touch)</span>
+        <input id="set-tsens" type="range" min="0.3" max="2.5" step="0.05" value="1"><b id="set-tsens-v">1.00</b>
+      </label>
+      <label class="set-row"><span>Blood &amp; gore</span>
+        <select id="set-gore"><option value="on" selected>On</option><option value="off">Off</option></select>
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CREDITS ============ -->
+<div id="credits" class="screen hidden">
+  <div class="menu-scrim"></div>
+  <div class="set-wrap">
+    <div class="ar-head">
+      <div class="brand small">CREDITS</div>
+      <button class="xbtn" data-act="back">CLOSE</button>
+    </div>
+    <div class="cred-body">
+      <p><b>NIGHTFALL: DEAD CITY</b> — created by Eng. Fady Merzk.</p>
+      <p>Built with three.js. 3D models by Quaternius, KolosStudios and other CC0 / CC-BY authors on Poly Pizza. Textures and sky by Poly Haven (CC0). Full licence list in the project README.</p>
+      <p>Audio is synthesised live in the browser — every gunshot, impact and scream is generated at runtime.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="hp-wrap">
+      <div class="hp-label">HEALTH</div>
+      <div class="hp-bar"><i id="hp-fill"></i><span id="hp-num">100</span></div>
+    </div>
+    <div class="armor-bar"><i id="ar-fill"></i></div>
+  </div>
+
+  <div class="hud-tr">
+    <div id="killfeed"></div>
+    <div class="wave-box"><span>WAVE</span><b id="wave-num">1</b></div>
+  </div>
+
+  <canvas id="minimap" width="176" height="176"></canvas>
+
+  <div class="hud-br">
+    <div class="wpn-name" id="wpn-name">AKM</div>
+    <div class="ammo"><b id="ammo-mag">30</b><span id="ammo-res">/ 150</span></div>
+    <div class="wpn-slots" id="wpn-slots"></div>
+  </div>
+
+  <div id="crosshair">
+    <i class="ch t"></i><i class="ch b"></i><i class="ch l"></i><i class="ch r"></i><i class="ch dot"></i>
+  </div>
+  <div id="hitmark">✕</div>
+  <div id="dmg-vignette"></div>
+  <div id="scope" class="hidden"><div class="scope-ring"></div><div class="scope-cross"></div></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- ============ PAUSE / DEATH ============ -->
+<div id="pause" class="screen hidden">
+  <div class="pause-card">
+    <div class="brand small">PAUSED</div>
+    <button class="mbtn primary" data-act="resume"><span class="mb-t">RESUME</span></button>
+    <button class="mbtn" data-act="settings"><span class="mb-t">SETTINGS</span></button>
+    <button class="mbtn ghost" data-act="quit"><span class="mb-t">ABANDON RUN</span></button>
+  </div>
+</div>
+
+<div id="dead" class="screen hidden">
+  <div class="pause-card">
+    <div class="brand small red">YOU DIED</div>
+    <div class="dead-stats">
+      <div><span>WAVE</span><b id="dead-wave">1</b></div>
+      <div><span>KILLS</span><b id="dead-kills">0</b></div>
+      <div><span>TIME</span><b id="dead-time">0:00</b></div>
+    </div>
+    <button class="mbtn primary" data-act="retry"><span class="mb-t">TRY AGAIN</span></button>
+    <button class="mbtn ghost" data-act="quit"><span class="mb-t">MAIN MENU</span></button>
+  </div>
+</div>
+
+<!-- ============ TOUCH CONTROLS ============ -->
+<div id="touch" class="hidden">
+  <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+  <div id="look-zone"></div>
+  <button class="tbtn fire" id="t-fire">FIRE</button>
+  <button class="tbtn aim" id="t-aim">AIM</button>
+  <button class="tbtn" id="t-reload">RELOAD</button>
+  <button class="tbtn small" id="t-jump">JUMP</button>
+  <button class="tbtn small" id="t-crouch">CROUCH</button>
+  <button class="tbtn small" id="t-swap">SWAP</button>
+  <button class="tbtn small" id="t-sprint">RUN</button>
+</div>
+
+<div id="rotate-hint" class="hidden">Rotate your phone to landscape</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
