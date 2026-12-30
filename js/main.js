@@ -679,6 +679,7 @@ const DIAG = { errors: [] };
 addEventListener('error', (e) => { DIAG.errors.push(String(e.message) + ' @' + (e.filename || '') + ':' + (e.lineno || '')); });
 addEventListener('unhandledrejection', (e) => { DIAG.errors.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); });
 window.__diag = DIAG;
+window.game = game;   // diagnostics and the online test harness read this
 
 
 if (location.search.includes('test=')) {
