@@ -199,6 +199,18 @@ export class Vehicle {
       }
     }
 
+    // A model whose nose points +Z would drive tail-first, because the
+    // controller's forward is -Z. Flip the whole assembly inside root so the
+    // visual nose leads, and the chase camera ends up behind the boot instead
+    // of staring at the bonnet.
+    if (!frontAtNeg) {
+      const flip = new THREE.Group();
+      flip.rotation.y = Math.PI;
+      while (root.children.length) flip.add(root.children[0]);
+      root.add(flip);
+      root.updateMatrixWorld(true);
+    }
+
     // the parked car (and its collider box) gets out of the way while driving
     parked.visible = false;
     const saved = [];

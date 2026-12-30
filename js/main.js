@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v20';
+export const BUILD = 'v21';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
@@ -638,9 +638,20 @@ class Game {
         const sz = bb.getSize(new THREE.Vector3());
         v.camLen = Math.max(sz.x, sz.z) || 4.7;
       }
+      // smooth the heading the camera follows so a hard steer cannot snap it,
+      // and keep it strictly behind the direction of travel
+      if (v.camYaw === undefined) v.camYaw = v.yaw;
+      let dy = v.yaw - v.camYaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      v.camYaw += dy * Math.min(1, dt * 7);
+      const cfx = -Math.sin(v.camYaw), cfz = -Math.cos(v.camYaw);
       const back = v.camLen * 1.55, up = v.camLen * 0.62;
-      this.camera.position.set(v.pos.x - fx * back, v.pos.y + up, v.pos.z - fz * back);
-      this.camera.lookAt(v.pos.x + fx * v.camLen * 1.2, v.pos.y + 1.05, v.pos.z + fz * v.camLen * 1.2);
+      const cx = v.pos.x - cfx * back, cz = v.pos.z - cfz * back;
+      const ground = this.world.groundHeightAt(cx, cz);
+      this.camera.position.set(cx, Math.max(v.pos.y + up, ground + 1.25), cz);
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(v.pos.x + cfx * v.camLen * 1.2, v.pos.y + 1.05, v.pos.z + cfz * v.camLen * 1.2);
       this.camera.rotation.z = 0;
     }
     this.weapons.update(dt, inp, this.enemies);
