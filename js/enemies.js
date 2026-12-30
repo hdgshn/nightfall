@@ -1,6 +1,7 @@
 // NIGHTFALL — the dead: zombie AI, animation, pathfinding
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, rand, randInt, pick, lerp } from './utils.js';
 
 const TYPES = {
@@ -68,8 +69,7 @@ export class Enemies {
     const t = TYPES[typeId];
     const proto = this.protos[t.model];
     if (!proto) return null;
-    const root = THREE.SkeletonUtils ? null : proto.scene.clone(true);
-    const clone = root || proto.scene.clone(true);
+    const clone = cloneSkinned(proto.scene);
     clone.scale.setScalar(t.height * proto.unit * (t.scale / 1.0));
     clone.position.y = -proto.baseY * t.height * proto.unit;
     clone.traverse((o) => {
