@@ -25,7 +25,7 @@ export const WEAPONS = {
     id: 'shotgun', name: 'M870', type: 'PUMP SHOTGUN', model: 'assets/models/shotgun.glb',
     mag: 6, reserve: 54, rpm: 72, dmg: 19, auto: false, pellets: 9,
     spread: 0.055, adsSpread: 0.038, recoil: 0.045, recoilY: 0.01,
-    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: -Math.PI / 2,
+    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: 0,
     desc: '12 gauge. Nine pellets, room clearing close range. Useless past 40 metres.',
     stats: { dmg: 92, rate: 26, acc: 30, mob: 72 },
   },
