@@ -473,6 +473,43 @@ export class Weapons {
           }
         }
       });
+      // ---- material pass by part name: an AK reads as real because the wood
+      // and the blued steel are different materials, not one grey slab
+      {
+        const grain = (() => {
+          const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
+          const g2 = cv.getContext('2d');
+          g2.fillStyle = '#6d3f1e'; g2.fillRect(0, 0, 64, 64);
+          for (let i = 0; i < 90; i++) {
+            const y = Math.random() * 64;
+            g2.strokeStyle = `rgba(${40 + Math.random() * 30},${20 + Math.random() * 16},${8 + Math.random() * 10},${0.25 + Math.random() * 0.35})`;
+            g2.lineWidth = 0.6 + Math.random() * 1.4;
+            g2.beginPath();
+            g2.moveTo(0, y);
+            g2.bezierCurveTo(20, y + (Math.random() - 0.5) * 5, 44, y + (Math.random() - 0.5) * 5, 64, y + (Math.random() - 0.5) * 4);
+            g2.stroke();
+          }
+          const t = new THREE.CanvasTexture(cv);
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.repeat.set(2, 1);
+          t.colorSpace = THREE.SRGBColorSpace;
+          return t;
+        })();
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: grain, roughness: 0.58, metalness: 0.05, envMapIntensity: 0.55 });
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0x4e5862, roughness: 0.42, metalness: 0.34, envMapIntensity: 1.0, emissive: new THREE.Color(0x0b0e11), emissiveIntensity: 1 });
+        const darkSteel = new THREE.MeshStandardMaterial({ color: 0x424b54, roughness: 0.38, metalness: 0.30, envMapIntensity: 1.0, emissive: new THREE.Color(0x090b0d), emissiveIntensity: 1 });
+        const polyMat = new THREE.MeshStandardMaterial({ color: 0x2b2f34, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.5 });
+        root.traverse((o) => {
+          if (!o.isMesh) return;
+          const n = (o.name || '').toLowerCase();
+          if (/front|stock|grip|hand/.test(n)) { o.material = woodMat; return; }
+          if (/mag/.test(n)) { o.material = darkSteel; return; }
+          if (/^base/.test(n)) { o.material = steelMat; o.scale.x *= 0.90; return; }
+          if (/safety|bolt|trigger|select/.test(n)) { o.material = darkSteel; return; }
+          if (/barrel|muzzle|sight/.test(n)) { o.material = steelMat; return; }
+          o.material = polyMat;
+        });
+      }
       // ---- iron sights: measure the top of the gun, then build a rear notch and a front post
       {
         base.updateMatrixWorld(true);
@@ -721,7 +758,7 @@ export class Weapons {
 
     const hip = {
       pos: new THREE.Vector3(0.060, -0.150, -0.68),
-      rot: new THREE.Euler(0.050, 0.345, -0.105),
+      rot: new THREE.Euler(0.050, 0.330, -0.030),
     };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
