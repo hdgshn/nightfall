@@ -58,9 +58,24 @@ export class Enemies {
       const t = TYPES[id];
       if (this.protos[t.model]) continue;
       const gltf = await this.loader.loadAsync(t.model);
-      const bb = new THREE.Box3().setFromObject(gltf.scene);
-      const hh = Math.max(0.001, bb.max.y - bb.min.y);
-      this.protos[t.model] = { scene: gltf.scene, animations: gltf.animations, unit: 1 / hh, baseY: bb.min.y };
+      // measure the character from its skeleton: the bind-pose bounding box of these
+      // glbs is polluted by stray geometry (84 units for a 1.8 m zombie), which made
+      // every enemy spawn about 40x too small to see.
+      let minY = Infinity, maxY = -Infinity;
+      gltf.scene.traverse((o) => {
+        if (!o.isBone) return;
+        o.updateWorldMatrix(true, false);
+        const y = o.matrixWorld.elements[13];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      });
+      let hh = maxY - minY;
+      if (!isFinite(hh) || hh < 0.05) {
+        const bb = new THREE.Box3().setFromObject(gltf.scene);
+        hh = Math.max(0.001, bb.max.y - bb.min.y);
+        minY = bb.min.y;
+      }
+      this.protos[t.model] = { scene: gltf.scene, animations: gltf.animations, unit: 1 / hh, baseY: minY };
       onProgress && onProgress((i + 1) / ids.length, id);
     }
   }
