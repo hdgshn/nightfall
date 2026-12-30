@@ -385,6 +385,16 @@ if (location.search.includes('test=')) {
     }
     game.startRun();
     await ticks(6);
+    if (location.search.includes('pausetest')) {
+      await ticks(24);
+      game.pause();
+      await ticks(4);
+      if (location.search.includes('pausesettings')) { game.ui.prevScreen = 'pause'; game.ui.show('settings'); }
+      if (location.search.includes('pauseconfirm')) { const pc = document.querySelector('.pause-card'); if (pc) pc.classList.add('confirming'); }
+      await ticks(6);
+      document.title = 'DIAG_READY';
+      return;
+    }
     if (location.search.includes('probe=combat')) {
       game.enemies.clear();
       const e = game.enemies.spawn('walker', game.player.pos.x + 1.2, game.player.pos.z + 3.2);
