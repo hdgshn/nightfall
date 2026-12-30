@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v19';
+export const BUILD = 'v20';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
@@ -533,7 +533,7 @@ class Game {
   _updatePlaying(dt, t) {
     // harness: select the requested weapon once its rig has actually loaded, and
     // keep the id on screen so a capture can never silently show the wrong gun
-    if (this.testWpn && this.weapons && this.weapons.rigs && this.weapons.rigs[this.testWpn]) {
+    if (this.testMode && this.testWpn && this.weapons && this.weapons.rigs && this.weapons.rigs[this.testWpn]) {
       if (this.weapons.state.current !== this.testWpn) this.weapons.select(this.testWpn);
       if (!this._wpnTag) {
         this._wpnTag = document.createElement('div');

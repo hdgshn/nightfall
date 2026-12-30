@@ -826,9 +826,20 @@ export class Weapons {
     rot.y -= lookDownK * 0.20;
     pos.x += bobX; pos.y += bobY;
     pos.z += s.kick * 0.9;
+    // The gun sits low and to the right of the eye, so a barrel held parallel to
+    // the view axis reads as pointing up and to the left of the crosshair. Swing
+    // it back onto the aim ray at CONVERGE metres; the shot itself is always the
+    // camera ray, so this is what makes barrel and rounds agree. Fade it out at
+    // full aim so the sights stay true when looking down them.
+    const CONVERGE = 14;
+    const convK = 1 - s.ads;
+    rot.y += Math.atan2(pos.x, CONVERGE) * convK;
+    rot.x += Math.atan2(-pos.y, CONVERGE) * convK;
     rig.pivot.position.copy(pos);
     rig.pivot.rotation.copy(rot);
-    rig.pivot.scale.setScalar(aimK);
+    // a phone held upright has a narrow view: the rifle was eating the street
+    const narrow = this.vmCam.aspect < 0.75;
+    rig.pivot.scale.setScalar(aimK * (narrow ? 0.90 : 1));
     // view-model near plane: at full aim everything closer than ~24 cm is clipped
     // away, which removes the rear of the receiver from the sight picture
     const nearWant = lerp(0.012, 0.235, s.ads);
