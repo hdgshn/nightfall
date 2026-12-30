@@ -95,10 +95,12 @@ export class Enemies {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         const newMats = mats.map((m) => {
           const c = m.clone();
-          if (c.color) c.color.setHex(t.tint).multiplyScalar(0.75);
-          c.roughness = 0.92;
+          if (c.color) c.color.setHex(t.tint);
+          c.roughness = 0.88;
           c.metalness = 0.02;
-          c.envMapIntensity = 0.35;
+          c.envMapIntensity = 0.5;
+          // lift the silhouette: these creatures were reading as pure black
+          if (c.emissive) c.emissive.setHex(t.tint).multiplyScalar(0.30);
           return c;
         });
         o.material = Array.isArray(o.material) ? newMats : newMats[0];
@@ -108,13 +110,21 @@ export class Enemies {
     let head = null;
     clone.traverse((o) => { if (!head && o.isBone && /head/i.test(o.name)) head = o; });
     if (head) {
+      // the head bone carries a ~130x scale in these rigs, so eye geometry and
+      // offsets have to be divided by it or they become 5 m glowing spheres
+      head.updateWorldMatrix(true, false);
+      const hw = new THREE.Vector3();
+      head.getWorldScale(hw);
+      const k = 1 / Math.max(0.0001, Math.abs(hw.x));
       const eyeMat = new THREE.MeshBasicMaterial({ color: t.eyes });
-      const g = new THREE.SphereGeometry(0.028, 6, 5);
-      const e1 = new THREE.Mesh(g, eyeMat); e1.position.set(-0.075, 0.06, 0.09);
-      const e2 = new THREE.Mesh(g, eyeMat); e2.position.set(0.075, 0.06, 0.09);
+      const g = new THREE.SphereGeometry(0.024, 6, 5);
+      const e1 = new THREE.Mesh(g, eyeMat);
+      e1.position.set(-0.075 * k, 0.06 * k, 0.09 * k); e1.scale.setScalar(k);
+      const e2 = new THREE.Mesh(g, eyeMat);
+      e2.position.set(0.075 * k, 0.06 * k, 0.09 * k); e2.scale.setScalar(k);
       head.add(e1, e2);
       const glow = new THREE.PointLight(t.eyes, 0.6, 2.2, 2);
-      glow.position.set(0, 0.05, 0.1);
+      glow.position.set(0, 0.05 * k, 0.1 * k);
       head.add(glow);
     }
     const mixer = new THREE.AnimationMixer(clone);

@@ -165,7 +165,7 @@ export class World {
     scene.add(sun.target);
     this.sun = sun;
 
-    const hemi = new THREE.HemisphereLight(0x5a7692, 0x1a1512, 0.3);
+    const hemi = new THREE.HemisphereLight(0x5a7692, 0x1a1512, 0.42);
     scene.add(hemi);
     this.hemi = hemi;
 
@@ -183,11 +183,16 @@ export class World {
     const uv = g.attributes.uv;
     const rep = S / 8;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rep, uv.getY(i) * rep);
+    // the plane's UVs are already scaled by `rep`; repeating the texture again here
+    // multiplied the tiling twice (~7500x) and the road sampled as flat grey
     const mat = this.mats.road.clone();
     mat.map = this.texRoadD.clone(); mat.map.needsUpdate = true;
-    mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; mat.map.repeat.set(rep, rep);
-    mat.normalMap = this.texRoadN.clone(); mat.normalMap.repeat.set(rep, rep); mat.normalMap.needsUpdate = true;
-    mat.roughnessMap = this.texRoadR.clone(); mat.roughnessMap.repeat.set(rep, rep); mat.roughnessMap.needsUpdate = true;
+    mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping; mat.map.repeat.set(1, 1);
+    mat.normalMap = this.texRoadN.clone(); mat.normalMap.wrapS = mat.normalMap.wrapT = THREE.RepeatWrapping;
+    mat.normalMap.repeat.set(1, 1); mat.normalMap.needsUpdate = true;
+    mat.roughnessMap = this.texRoadR.clone(); mat.roughnessMap.wrapS = mat.roughnessMap.wrapT = THREE.RepeatWrapping;
+    mat.roughnessMap.repeat.set(1, 1); mat.roughnessMap.needsUpdate = true;
+    mat.color.setHex(0x8f959b);
     const ground = new THREE.Mesh(g, mat);
     ground.receiveShadow = true;
     this.root.add(ground);
