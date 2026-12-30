@@ -193,7 +193,7 @@ export class Weapons {
     // brown glove, a little self-lit so they never crush to black
     const glove = mk(0x5b3d26, 0.88); glove.emissive = new THREE.Color(0x241a10); glove.emissiveIntensity = 0.9;
     const glove2 = mk(0x74502f, 0.8); glove2.emissive = new THREE.Color(0x2a1d12); glove2.emissiveIntensity = 0.9;
-    const sleeve = mk(0x3f4632, 0.95); sleeve.emissive = new THREE.Color(0x15180f); sleeve.emissiveIntensity = 0.9;
+    const sleeve = mk(0x2b3024, 0.96); sleeve.emissive = new THREE.Color(0x101208); sleeve.emissiveIntensity = 0.9;
     const cuff = mk(0x2b2f22, 0.9); cuff.emissive = new THREE.Color(0x0e100a); cuff.emissiveIntensity = 0.9;
     const g = new THREE.Group();
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -238,8 +238,8 @@ export class Weapons {
       inner.add(th);
       const le = elbow.clone().sub(hand).divideScalar(AS);
       const c1 = le.clone().multiplyScalar(0.20);
-      limb(inner, V(0, 0, 0), c1, 0.022, 0.024, cuff);
-      limb(inner, c1, le, 0.024, 0.030, sleeve);
+      limb(inner, V(0, 0, 0), c1, 0.019, 0.021, cuff);
+      limb(inner, c1, le, 0.021, 0.027, sleeve);
       grp.name = 'arm';
       const mm = new THREE.Matrix4().lookAt(V(0, 0, 0), fwd.clone().normalize(), up.clone().normalize());
       grp.quaternion.setFromRotationMatrix(mm);
@@ -249,8 +249,11 @@ export class Weapons {
     };
 
     // right hand on the pistol grip, left on the handguard (pivot space: -Z is the muzzle)
-    arm(V(0.030, -0.020, 0.105), V(0.090, -0.780, 0.075), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
-    arm(V(-0.014, 0.004, -0.098), V(-0.075, -0.740, -0.170), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
+    // forearms are ~26 cm, not 80: the old elbow points put a long cylinder
+    // across the frame ("a hand like an aeroplane"). They now drop down and
+    // back out of the bottom of the screen within a forearm's length.
+    arm(V(0.030, -0.020, 0.105), V(0.215, -0.150, 0.255), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
+    arm(V(-0.014, 0.004, -0.098), V(-0.185, -0.140, 0.115), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     rig.pivot.add(g);
     rig.arms = g;
