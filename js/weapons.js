@@ -189,7 +189,12 @@ export class Weapons {
 
   _buildArms(rig) {
     const mk = (c, r, mt) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt === undefined ? 0.03 : mt });
-    const glove = mk(0x2e2e33, 0.9), glove2 = mk(0x55555e, 0.8), sleeve = mk(0x24262b, 0.96), cuff = mk(0x121214, 0.9);
+    // readable fabric/leather instead of black silhouettes: olive sleeve,
+    // brown glove, a little self-lit so they never crush to black
+    const glove = mk(0x6d4b30, 0.88); glove.emissive = new THREE.Color(0x241a10); glove.emissiveIntensity = 0.9;
+    const glove2 = mk(0x8a6440, 0.8); glove2.emissive = new THREE.Color(0x2a1d12); glove2.emissiveIntensity = 0.9;
+    const sleeve = mk(0x3f4632, 0.95); sleeve.emissive = new THREE.Color(0x15180f); sleeve.emissiveIntensity = 0.9;
+    const cuff = mk(0x2b2f22, 0.9); cuff.emissive = new THREE.Color(0x0e100a); cuff.emissiveIntensity = 0.9;
     const g = new THREE.Group();
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     // view-model rifle is drawn ~0.62 m long, so arms are built at that same
@@ -213,25 +218,28 @@ export class Weapons {
       const grp = new THREE.Group();
       grp.position.copy(hand);
       grp.scale.setScalar(AS);
+      const inner = new THREE.Group();
+      grp.add(inner);
+      grp.userData.inner = inner;
       const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.062, 4, 12), glove);
       palm.scale.set(1.0, 1.0, 0.66);
       palm.rotation.x = Math.PI / 2;
       palm.position.set(side * 0.004, 0, 0);
-      grp.add(palm);
+      inner.add(palm);
       for (let i = 0; i < 4; i++) {
         const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.036, 3, 8), glove2);
         f.position.set(side * 0.004 + (i - 1.5) * 0.0175, 0.003, -0.046);
         f.rotation.x = Math.PI / 2;
-        grp.add(f);
+        inner.add(f);
       }
       const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0125, 0.030, 3, 8), glove2);
       th.position.set(-0.029 * side, 0.014, -0.008);
       th.rotation.set(0.55, 0, 0.7 * side);
-      grp.add(th);
+      inner.add(th);
       const le = elbow.clone().sub(hand).divideScalar(AS);
       const c1 = le.clone().multiplyScalar(0.20);
-      limb(grp, V(0, 0, 0), c1, 0.022, 0.024, cuff);
-      limb(grp, c1, le, 0.024, 0.030, sleeve);
+      limb(inner, V(0, 0, 0), c1, 0.022, 0.024, cuff);
+      limb(inner, c1, le, 0.024, 0.030, sleeve);
       grp.name = 'arm';
       const mm = new THREE.Matrix4().lookAt(V(0, 0, 0), fwd.clone().normalize(), up.clone().normalize());
       grp.quaternion.setFromRotationMatrix(mm);
@@ -241,8 +249,8 @@ export class Weapons {
     };
 
     // right hand on the pistol grip, left on the handguard (pivot space: -Z is the muzzle)
-    arm(V(0.030, -0.020, 0.105), V(0.150, -0.640, 0.090), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
-    arm(V(-0.014, 0.004, -0.098), V(-0.105, -0.620, -0.150), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
+    arm(V(0.030, -0.020, 0.105), V(0.090, -0.780, 0.075), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
+    arm(V(-0.014, 0.004, -0.098), V(-0.075, -0.740, -0.170), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     rig.pivot.add(g);
     rig.arms = g;
@@ -553,6 +561,12 @@ export class Weapons {
     pos.z += s.kick * 0.9;
     rig.pivot.position.copy(pos);
     rig.pivot.rotation.copy(rot);
+    // ADS: pull the arms in tight so only hands and a short forearm show
+    if (rig.arms) {
+      const k = 1 - 0.52 * s.ads;
+      rig.arms.position.y = -0.105 * s.ads;
+      for (const a of rig.arms.children) if (a.userData.inner) a.userData.inner.scale.setScalar(k);
+    }
     // pump / bolt animation
     if (s.pumpT > 0) {
       s.pumpT = Math.max(0, s.pumpT - dt);
