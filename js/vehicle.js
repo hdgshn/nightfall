@@ -74,26 +74,32 @@ export class Vehicle {
 
     // group the wheel meshes into the four corners
     const found = [];
-    const wp = new THREE.Vector3();
     model.traverse((o) => {
       if (!o.isMesh || !/wheel|tyre|tire/i.test(o.name)) return;
-      o.getWorldPosition(wp);
-      found.push({ mesh: o, p: wp.clone() });
+      // the wheel transforms are baked into the geometry, so the object's own
+      // position is 0,0,0 for every wheel: use the bounding box centre instead
+      const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+      found.push({ mesh: o, p: c, v: o.geometry.attributes.position ? o.geometry.attributes.position.count : 0, nm: (o.name || '').slice(-22) });
     });
     const buckets = new Map();
+    // classify in the CAR's own frame, not world space (the car is rotated):
+    // nose is -Z, width is X. The rear axle is a single mesh spanning both
+    // rear wheels, so it gets one pivot of its own.
     for (const f of found) {
-      const key = `${Math.round(f.p.x * 2)},${Math.round(f.p.z * 2)}`;
+      const l = root.worldToLocal(f.p.clone());
+      const key = l.z < 0 ? 'F' + (l.x < 0 ? 'L' : 'R') : 'B';
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(f);
     }
 
     const wheels = [];
-    if (buckets.size >= 4) {
+    if (buckets.size >= 2) {
       for (const list of buckets.values()) {
         const centre = new THREE.Vector3();
         for (const f of list) centre.add(f.p);
         centre.multiplyScalar(1 / list.length);
         root.worldToLocal(centre);
+        // remember the local z to tell the front pair from the rear axle
         const steer = new THREE.Group();
         steer.position.copy(centre);
         root.add(steer);

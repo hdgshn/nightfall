@@ -301,6 +301,18 @@ class Game {
   }
 
   updatePlaying(dt, t) {
+    try { this._updatePlaying(dt, t); } catch (e) {
+      if (!this._loopErr) {
+        this._loopErr = e;
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:4px;top:4px;z-index:99999;color:#f00;background:#000;font:11px monospace;padding:6px;max-width:382px;white-space:pre-wrap';
+        d.textContent = 'LOOPERR ' + e.message + ' | ' + ((e.stack || '').split('\n')[1] || '');
+        document.body.appendChild(d);
+      }
+    }
+  }
+
+  _updatePlaying(dt, t) {
     const inp = this.ui.input;
     if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);
     // ---- auto quality: watch real frame time for the first few seconds and
@@ -333,10 +345,11 @@ class Game {
       this.vehicle.drive(dt, inp, inp.keys);
       const v = this.vehicle.current;
       // sit the camera in the driver's seat
-      this.player.pos.set(v.pos.x, v.pos.y, v.pos.z);
+      const cfx = -Math.sin(v.yaw), cfz = -Math.cos(v.yaw);
+      this.player.pos.set(v.pos.x + cfx * 0.85, v.pos.y, v.pos.z + cfz * 0.85);
       this.player.vel.set(0, 0, 0);
       this.player.yaw = v.yaw;
-      this.player.pitch = 0.03;
+      this.player.pitch = 0.02;
       if (carBtn) { carBtn.classList.add('show'); carBtn.textContent = 'GET OUT'; }
       if (inp.car) { inp.car = false; this.exitCar(); }
     } else {
@@ -352,15 +365,6 @@ class Game {
             for (const w of tv.wheels) if (w.front) w.steer.rotation.y = this.testSteer * 0.5;
             tv.root.position.copy(tv.pos);
             tv.root.rotation.y = tv.yaw;
-            const dd = document.createElement('div');
-            dd.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#ff0;background:#000;font:12px monospace;padding:4px';
-            dd.textContent = 'CARD wheels=' + tv.wheels.length + ' front=' + tv.wheels.filter(w => w.front).length + ' speed=' + tv.speed.toFixed(1);
-            document.body.appendChild(dd);
-          } else {
-            const dd = document.createElement('div');
-            dd.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#f44;background:#000;font:12px monospace;padding:4px;max-width:380px;white-space:pre-wrap';
-            dd.textContent = 'CARFAIL ' + (err ? (err.message + ' @ ' + (err.stack || '').split('\n')[1]) : 'enter returned false') + ' tpls=' + (this.world.carTemplates || []).length + ' idx=' + any.userData.tplIndex;
-            document.body.appendChild(dd);
           }
         }
       }
@@ -471,46 +475,6 @@ if (location.search.includes('test=')) {
         dpos.style.cssText = 'position:fixed;left:6px;bottom:120px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
         dpos.textContent = 'POS ' + [game.player.pos.x, game.player.pos.z, game.player.yaw, game.player.pitch].map(v => v.toFixed(2)).join(' ');
         document.body.appendChild(dpos);
-      }
-      const carQ = new URLSearchParams(location.search).get('car');
-      if (carQ !== null) try {
-        let best = null, bd = 1e9;
-        for (const c of (game.world.cars || [])) {
-          const d = Math.hypot(c.position.x - game.player.pos.x, c.position.z - game.player.pos.z);
-          if (d < bd) { bd = d; best = c; }
-        }
-        const dbg = document.createElement('div');
-        dbg.id = 'cardbg';
-        dbg.style.cssText = 'position:fixed;left:6px;bottom:250px;z-index:99999;color:#ff0;background:#000;font:11px monospace;padding:4px';
-        dbg.textContent = 'CARD tpls=' + (game.world.carTemplates || []).length + ' cars=' + (game.world.cars || []).length + ' near=' + (best ? best.userData.tplIndex : 'none');
-        document.body.appendChild(dbg);
-        if (best) {
-          game.player.pos.set(best.position.x, best.position.y, best.position.z);
-          game.enterCar(best);
-          dbg.textContent += ' entered=' + game.vehicle.driving;
-          const v = game.vehicle.current;
-          if (v) {
-            const st = parseFloat(new URLSearchParams(location.search).get('steer') || '0');
-            v.speed = parseFloat(carQ) || 0;
-            v.steer = st;
-            for (const w of v.wheels) if (w.front) w.steer.rotation.y = st * 0.5;
-            v.root.position.copy(v.pos);
-            v.root.rotation.y = v.yaw;
-            await ticks(4);
-            const dpos = document.createElement('div');
-            dpos.style.cssText = 'position:fixed;left:6px;bottom:150px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
-            dpos.textContent = 'CAR ' + [v.pos.x, v.pos.z, v.yaw, v.speed, v.wheels.length].map(n => (+n).toFixed(2)).join(' ');
-            document.body.appendChild(dpos);
-          }
-        }
-        const vc = new URLSearchParams(location.search).get('vehcam');
-        if (vc) { game.harnessVehCam = vc; await ticks(4); }
-      } catch (err) {
-        const d = document.createElement('div');
-        d.style.cssText = 'position:fixed;left:6px;bottom:150px;z-index:99999;color:#f44;background:#000;font:12px monospace;padding:6px;white-space:pre-wrap;max-width:380px';
-        d.textContent = 'CARERR ' + (err && err.message) + '\n' + (err && err.stack ? err.stack.split('\n').slice(0, 3).join('\n') : '');
-        document.body.appendChild(d);
-        await ticks(2);
       }
       if (location.search.includes('perf=1')) {
         const gl = game.renderer.getContext();
