@@ -1,144 +1,185 @@
-// NIGHTFALL — online: Supabase Realtime over a raw WebSocket, no dependency.
-// Rooms are realtime channels: a room code is the channel name, so nothing is
-// written to the database and no room can touch another room's state.
-const WSS = 'wss://nansdfsbpxsgswbrodlt.supabase.co/realtime/v1/websocket';
-const KEY = 'sb_publishable_QWFarPG6SRQbgNcjwvvK0w_d70K698M';
+// NIGHTFALL — online rooms over a public MQTT broker (secure WebSocket).
+// No account, no key, works from a static page. The MQTT client is written
+// here: CONNECT / SUBSCRIBE / PUBLISH QoS0 / PINGREQ is all a room needs.
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const varint = (n) => { const b = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 0x80; b.push(d); } while (n > 0); return b; };
+const mstr = (s) => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+const pkt = (type, flags, body) => new Uint8Array([(type << 4) | flags, ...varint(body.length), ...body]);
 
 export class Net {
   constructor() {
     this.id = 'p' + Math.random().toString(36).slice(2, 9);
     this.ws = null;
-    this.topic = null;
-    this.ref = 0;
-    this.joined = false;
     this.status = 'offline';
     this.code = null;
+    this.secret = null;
+    this.base = null;
     this.me = null;
-    this.peers = new Map();      // peer id -> { id, name, ready, host, squad }
-    this.onPeers = null;         // (list) => void
-    this.onState = null;         // (id, state) => void
-    this.onChat = null;          // (from, text) => void
-    this.onEvent = null;         // (event, payload) => void
+    this.peers = new Map();       // peer id -> {id,name,ready,host,squad,seen}
+    this.onPeers = null;
+    this.onState = null;
+    this.onChat = null;
+    this.onEvent = null;
     this.onStatus = null;
-    this._hb = null;
-    this._q = [];
+    this._buf = new Uint8Array(0);
+    this._pid = 1;
+    this._ping = null;
+    this._pres = null;
+    this._sweep = null;
+    this._try = 0;
+    this._broker = 0;
+    this._retryT = null;
+    this._want = false;
   }
 
   _setStatus(s) { this.status = s; if (this.onStatus) this.onStatus(s); }
-  _nextRef() { return String(++this.ref); }
-  _raw(obj) {
-    if (this.ws && this.ws.readyState === 1 && this.joined) this.ws.send(JSON.stringify(obj));
-    else this._q.push(obj);
+
+  topic(leaf) { return 'nightfall/' + this.code + '/' + this.secret + '/' + leaf; }
+
+  join(code, secret, me) {
+    this.code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    this.secret = String(secret || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 16);
+    this.me = me;
+    this.base = 'nightfall/' + this.code + '/' + this.secret + '/';
+    this._want = true;
+    if (!this.secret) { this._setStatus('no-secret'); return; }
+    this._open();
   }
 
-  connect() {
-    if (this.ws) return;
-    this._setStatus('connecting');
-    const url = WSS + '?apikey=' + encodeURIComponent(KEY) + '&vsn=1.0.0';
+  _open() {
+    if (this.ws) { try { this.ws.close(); } catch (e) { } this.ws = null; }
+    const url = BROKERS[this._broker % BROKERS.length];
+    this._setStatus(this._try ? 'reconnecting' : 'connecting');
     let ws;
-    try { ws = new WebSocket(url); } catch (e) { this._setStatus('error'); return; }
+    try { ws = new WebSocket(url, 'mqtt'); } catch (e) { this._retry(); return; }
     this.ws = ws;
-    ws.onopen = () => { this._setStatus('open'); this._joinChannel(); };
+    this._buf = new Uint8Array(0);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      const cid = 'nf-' + this.id + '-' + Math.random().toString(36).slice(2, 6);
+      const body = [...mstr('MQTT'), 4, 0x02, 0, 60, ...mstr(cid)];
+      ws.send(pkt(1, 0, body));
+      this._setStatus('connected');
+      this._try = 0;
+      for (const leaf of ['state', 'chat', 'signal', 'presence']) this._sub(this.topic(leaf));
+      this.announce();
+      clearInterval(this._ping);
+      this._ping = setInterval(() => { try { ws.send(new Uint8Array([0xC0, 0x00])); } catch (e) { } }, 20000);
+      clearInterval(this._pres);
+      this._pres = setInterval(() => this.announce(), 3000);
+      clearInterval(this._sweep);
+      this._sweep = setInterval(() => this._sweepPeers(), 4000);
+    };
+    ws.onmessage = (ev) => this._onData(new Uint8Array(ev.data));
     ws.onerror = () => { this._setStatus('error'); };
-    ws.onclose = () => { this._setStatus('closed'); this.joined = false; this.ws = null; clearInterval(this._hb); };
-    ws.onmessage = (ev) => {
-      let m = null;
-      try { m = JSON.parse(ev.data); } catch (e) { return; }
-      this._handle(m);
+    ws.onclose = () => {
+      clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
+      this.ws = null;
+      if (this._want) this._retry();
     };
   }
 
-  _joinChannel() {
-    const topic = 'realtime:nf-' + this.code;
-    this.topic = topic;
-    const payload = { config: { broadcast: { self: false, ack: false }, presence: { key: this.id }, postgres_changes: [] } };
-    this.ws.send(JSON.stringify({ topic, event: 'phx_join', payload, ref: this._nextRef() }));
-    clearInterval(this._hb);
-    this._hb = setInterval(() => {
-      if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: this._nextRef() }));
-    }, 25000);
+  _retry() {
+    clearTimeout(this._retryT);
+    this._try++;
+    if (this._try > 6) { this._broker++; this._try = 0; }
+    const wait = Math.min(15000, 800 * Math.pow(1.7, this._try));
+    this._setStatus('reconnecting');
+    this._retryT = setTimeout(() => { if (this._want) this._open(); }, wait);
   }
 
-  join(code, me) {
-    this.code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    this.me = me;
-    if (!this.ws) this.connect();
-    else if (!this.joined) this._joinChannel();
-    else this.track(me);
+  _sub(topic) {
+    if (!this.ws || this.ws.readyState !== 1) return;
+    const body = [(this._pid >> 8) & 255, this._pid & 255, ...mstr(topic), 0];
+    this._pid = (this._pid + 1) & 0xffff;
+    this.ws.send(pkt(8, 2, body));
   }
 
-  _flush() {
-    this.joined = true;
-    this._setStatus('joined');
-    const q = this._q; this._q = [];
-    for (const o of q) this.ws.send(JSON.stringify(o));
-    if (this.me) this.track(this.me);
+  _pub(topic, obj) {
+    if (!this.ws || this.ws.readyState !== 1) return false;
+    const payload = enc.encode(JSON.stringify(obj));
+    const body = [...mstr(topic), ...payload];
+    this.ws.send(pkt(3, 0, body));
+    return true;
   }
 
-  track(me) {
-    this.me = me;
-    if (!this.joined) return;
-    this.ws.send(JSON.stringify({
-      topic: this.topic, event: 'presence',
-      payload: { type: 'presence', event: 'track', payload: me }, ref: this._nextRef(),
-    }));
+  announce() {
+    if (!this.me) return;
+    this._pub(this.topic('presence'), { room: this.code, from: this.id, t: 'hi', name: this.me.name, host: !!this.me.host, ready: true, squad: this.me.squad || 2 });
   }
 
   send(event, payload) {
-    this._raw({ topic: this.topic, event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: this._nextRef() });
+    this._pub(this.topic('state'), Object.assign({ room: this.code, from: this.id, t: event }, payload));
   }
 
-  chat(text) { this.send('chat', { id: this.id, name: (this.me && this.me.name) || 'PLAYER', text }); }
+  signal(to, data) { this._pub(this.topic('signal'), { room: this.code, from: this.id, t: 'sig', to, data }); }
 
-  _handle(m) {
-    if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok') {
-      if (m.topic === this.topic && !this.joined) this._flush();
-      return;
-    }
-    if (m.event === 'phx_error' || (m.payload && m.payload.status === 'error')) {
-      this._setStatus('error');
-      return;
-    }
-    if (m.event === 'presence_state') {
-      this.peers.clear();
-      for (const key of Object.keys(m.payload || {})) {
-        const metas = (m.payload[key] && m.payload[key].metas) || [];
-        const meta = metas[0] || {};
-        if (key === this.id) continue;
-        this.peers.set(key, { id: key, name: meta.name || 'PLAYER', ready: !!meta.ready, host: !!meta.host, squad: meta.squad || 2 });
-      }
-      this._emitPeers();
-      return;
-    }
-    if (m.event === 'presence_diff') {
-      const j = (m.payload && m.payload.joins) || {};
-      const l = (m.payload && m.payload.leaves) || {};
-      for (const key of Object.keys(l)) this.peers.delete(key);
-      for (const key of Object.keys(j)) {
-        const meta = (j[key].metas && j[key].metas[0]) || {};
-        if (key === this.id) continue;
-        this.peers.set(key, { id: key, name: meta.name || 'PLAYER', ready: !!meta.ready, host: !!meta.host, squad: meta.squad || 2 });
-      }
-      this._emitPeers();
-      return;
-    }
-    if (m.event === 'broadcast') {
-      const e = (m.payload && m.payload.event) || '';
-      const p = (m.payload && m.payload.payload) || {};
-      if (e === 'state' && this.onState) this.onState(p.id, p);
-      else if (e === 'chat' && this.onChat) this.onChat(p.name || 'PLAYER', p.text || '');
-      else if (this.onEvent) this.onEvent(e, p);
+  chat(text) {
+    this._pub(this.topic('chat'), { room: this.code, from: this.id, t: 'chat', name: (this.me && this.me.name) || 'PLAYER', text: String(text).slice(0, 120) });
+  }
+
+  _sweepPeers() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, p] of this.peers) if (now - p.seen > 11000) { this.peers.delete(id); changed = true; }
+    if (changed && this.onPeers) this.onPeers([...this.peers.values()]);
+  }
+
+  _onData(chunk) {
+    const buf = new Uint8Array(this._buf.length + chunk.length);
+    buf.set(this._buf); buf.set(chunk, this._buf.length);
+    this._buf = buf;
+    for (;;) {
+      if (this._buf.length < 2) return;
+      let mul = 1, len = 0, i = 1, d;
+      do {
+        if (i >= this._buf.length) return;
+        d = this._buf[i++]; len += (d & 127) * mul; mul *= 128;
+      } while (d & 128);
+      if (this._buf.length < i + len) return;
+      const head = this._buf[0];
+      const body = this._buf.subarray(i, i + len);
+      this._buf = this._buf.subarray(i + len);
+      const type = head >> 4;
+      if (type === 3) this._onPublish(body);
     }
   }
 
-  _emitPeers() {
-    if (this.onPeers) this.onPeers([...this.peers.values()]);
+  _onPublish(body) {
+    let i = 0;
+    const tlen = (body[i] << 8) | body[i + 1]; i += 2;
+    const topic = dec.decode(body.subarray(i, i + tlen)); i += tlen;
+    let msg;
+    try { msg = JSON.parse(dec.decode(body.subarray(i))); } catch (e) { return; }
+    if (!msg || msg.room !== this.code) return;         // not our room: ignore
+    if (msg.from === this.id) return;
+    const leaf = topic.split('/').pop();
+    if (leaf === 'presence') {
+      const known = this.peers.get(msg.from);
+      this.peers.set(msg.from, { id: msg.from, name: msg.name || 'PLAYER', ready: !!msg.ready, host: !!msg.host, squad: msg.squad || 2, seen: Date.now() });
+      if (!known || known.name !== msg.name) { if (this.onPeers) this.onPeers([...this.peers.values()]); }
+      if (!known && this.onEvent) this.onEvent('peer', this.peers.get(msg.from));
+      return;
+    }
+    if (leaf === 'chat') { if (this.onChat) this.onChat(msg.name || 'PLAYER', msg.text || ''); return; }
+    if (leaf === 'signal') { if (this.onSignal && (!msg.to || msg.to === this.id)) this.onSignal(msg.from, msg.data); return; }
+    if (leaf === 'state') {
+      if (msg.t === 'bye') { this.peers.delete(msg.from); if (this.onPeers) this.onPeers([...this.peers.values()]); return; }
+      if (msg.t === 'start') { if (this.onEvent) this.onEvent('start', msg); return; }
+      if (this.onState) this.onState(msg.from, msg);
+    }
   }
 
   leave() {
+    this._want = false;
+    clearTimeout(this._retryT);
+    clearInterval(this._ping); clearInterval(this._pres); clearInterval(this._sweep);
+    try { this._pub(this.topic('state'), { room: this.code, from: this.id, t: 'bye' }); } catch (e) { }
     try { if (this.ws) this.ws.close(); } catch (e) { }
-    clearInterval(this._hb);
-    this.ws = null; this.joined = false; this.peers.clear(); this._setStatus('offline');
+    this.ws = null; this.peers.clear(); this._setStatus('offline');
   }
 }
 
@@ -146,5 +187,12 @@ export const newRoomCode = () => {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let s = '';
   for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
+  return s;
+};
+
+export const newSecret = () => {
+  const A = 'abcdefghijkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (let i = 0; i < 8; i++) s += A[Math.floor(Math.random() * A.length)];
   return s;
 };

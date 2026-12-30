@@ -8,7 +8,7 @@ import { Audio } from './audio.js';
 import { Vehicle } from './vehicle.js';
 import { UI } from './ui.js';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js';
-import { Net, newRoomCode } from './net.js';
+import { Net, newRoomCode, newSecret } from './net.js';
 import { Remotes } from './remote.js';
 
 class Game {
@@ -41,6 +41,7 @@ class Game {
     this.harnessRoom = _tq.get('room');
     this.harnessAuto = _tq.get('auto');
     this.harnessName = _tq.get('name') || 'PLAYER';
+    this.harnessSecret = _tq.get('secret') || '';
     this.net = new Net();
     this.remotes = null;
     this.online = null;
@@ -374,14 +375,14 @@ class Game {
     this.net.onChat = (who, text) => this._lobbyChatLine(who, text);
     this.net.onEvent = (e) => { if (e === 'start') this.beginOnlineMatch(); };
   }
-  async _joinNet(code, name, host) {
+  async _joinNet(code, secret, name, host) {
     this._netWire();
     this._host = host;
-    this.online = { code, name, host, inMatch: false };
+    this.online = { code, secret, name, host, inMatch: false };
     const sq = document.getElementById('lob-squad');
     // connect first: the character model can take a moment to load and the
     // room must not wait for it
-    this.net.join(code, { name, host, ready: true, squad: sq ? +sq.value : 2 });
+    this.net.join(code, secret, { name, host, ready: true, squad: sq ? +sq.value : 2 });
     this._lobbyStatus();
     if (!this.remotes) {
       this.remotes = new Remotes(this.scene);
@@ -395,27 +396,59 @@ class Game {
       });
     }
   }
+  // an invite link carries the room and its secret: ?r=CODE&s=SECRET
+  autoJoinFromLink() {
+    const q = new URLSearchParams(location.search);
+    const r = q.get('r'), sec = q.get('s');
+    if (!r || !sec) return false;
+    const n = document.getElementById('lob-name');
+    if (n && !n.value) n.value = localStorage.getItem('nightfall.name') || '';
+    this.ui.show('lobby');
+    const show = document.getElementById('lob-show');
+    if (show) {
+      show.classList.remove('hidden');
+      show.innerHTML = 'INVITED TO <b>' + r.toUpperCase() + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">type a name and press JOIN</span>';
+    }
+    const c = document.getElementById('lob-code');
+    if (c) c.value = r.toUpperCase() + '-' + sec;
+    return true;
+  }
   async createRoom() {
     const n = document.getElementById('lob-name');
     const name = ((n && n.value) || 'PLAYER').trim().slice(0, 12) || 'PLAYER';
     try { localStorage.setItem('nightfall.name', name); } catch (e) { }
     const code = newRoomCode();
-    await this._joinNet(code, name, true);
+    const secret = newSecret();
+    await this._joinNet(code, secret, name, true);
     const show = document.getElementById('lob-show');
     if (show) {
       show.classList.remove('hidden');
-      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2;letter-spacing:.06em">' +
-        location.origin + location.pathname + '?r=' + code + '</span>';
+      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">JOIN CODE <b>' + code + '-' + secret + '</b></span><br>' +
+        '<span style="font:600 11px system-ui;color:#9fb0c2">' + location.origin + location.pathname + '?r=' + code + '&amp;s=' + secret + '</span>';
     }
   }
   async joinRoom() {
     const n = document.getElementById('lob-name');
     const c = document.getElementById('lob-code');
     const name = ((n && n.value) || 'PLAYER').trim().slice(0, 12) || 'PLAYER';
-    const code = ((c && c.value) || '').trim().toUpperCase();
-    if (code.length < 3) return;
+    const raw = ((c && c.value) || '').trim();
+    if (raw.length < 3) return;
+    let code = raw.toUpperCase(), secret = '';
+    if (raw.includes('r=')) {
+      const q = new URLSearchParams(raw.slice(raw.indexOf('?')));
+      code = (q.get('r') || '').toUpperCase();
+      secret = q.get('s') || '';
+    } else if (raw.includes('-')) {
+      const parts = raw.split('-');
+      code = parts[0].toUpperCase();
+      secret = parts.slice(1).join('');
+    }
     try { localStorage.setItem('nightfall.name', name); } catch (e) { }
-    await this._joinNet(code, name, false);
+    await this._joinNet(code, secret, name, false);
+    if (!secret) {
+      const show = document.getElementById('lob-show');
+      if (show) { show.classList.remove('hidden'); show.innerHTML = 'NEEDS THE FULL JOIN CODE<br><span style="font:600 11px system-ui;color:#9fb0c2">the 4 letters alone cannot open a room</span>'; }
+    }
   }
   hostStart() {
     if (!this.online) return;
@@ -436,7 +469,7 @@ class Game {
   }
   async netAutoJoin() {
     const auto = this.harnessAuto || 'host';
-    await this._joinNet(this.harnessRoom, this.harnessName, auto === 'host');
+    await this._joinNet(this.harnessRoom, this.harnessSecret, this.harnessName, auto === 'host');
     this.beginOnlineMatch();
     if (auto !== 'host') this.player.spawn(4.6, 11.0, Math.PI * 0.78);
   }
