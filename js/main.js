@@ -1,15 +1,15 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=11';
-import { Player } from './player.js?v=11';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=11';
-import { Enemies } from './enemies.js?v=11';
-import { Audio } from './audio.js?v=11';
-import { Vehicle } from './vehicle.js?v=11';
-import { UI } from './ui.js?v=11';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=11';
-import { Net, newRoomCode, newSecret } from './net.js?v=11';
-import { Remotes } from './remote.js?v=11';
+import { World, CITY } from './world.js?v=12';
+import { Player } from './player.js?v=12';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=12';
+import { Enemies } from './enemies.js?v=12';
+import { Audio } from './audio.js?v=12';
+import { Vehicle } from './vehicle.js?v=12';
+import { UI } from './ui.js?v=12';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=12';
+import { Net, newRoomCode, newSecret } from './net.js?v=12';
+import { Remotes } from './remote.js?v=12';
 
 class Game {
   constructor() {

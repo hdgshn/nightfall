@@ -109,7 +109,11 @@ export class Remotes {
   }
 
   update(dt) {
+    const now = performance.now();
     for (const e of this.list.values()) {
+      // a peer that stops sending (tab backgrounded, phone locked, walking off)
+      // must not keep gliding on its last speed forever
+      if (e.last && now - e.last > 600) e.speed = 0;
       // a peer that jumps more than eight metres in one step teleported (spawn or
     // respawn); gliding them across the map looks like a ghost
     if (e.pos.distanceTo(e.target) > 8) e.pos.copy(e.target);
