@@ -1,15 +1,15 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=13';
-import { Player } from './player.js?v=13';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=13';
-import { Enemies } from './enemies.js?v=13';
-import { Audio } from './audio.js?v=13';
-import { Vehicle } from './vehicle.js?v=13';
-import { UI } from './ui.js?v=13';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=13';
-import { Net, newRoomCode, newSecret } from './net.js?v=13';
-import { Remotes } from './remote.js?v=13';
+import { World, CITY } from './world.js?v=14';
+import { Player } from './player.js?v=14';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=14';
+import { Enemies } from './enemies.js?v=14';
+import { Audio } from './audio.js?v=14';
+import { Vehicle } from './vehicle.js?v=14';
+import { UI } from './ui.js?v=14';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=14';
+import { Net, newRoomCode, newSecret } from './net.js?v=14';
+import { Remotes } from './remote.js?v=14';
 
 class Game {
   constructor() {
@@ -707,19 +707,18 @@ if (location.search.includes('test=')) {
   const frame = () => new Promise((r) => { game.loop(); setTimeout(r, 0); });
   const ticks = async (n) => { for (let i = 0; i < n; i++) await frame(); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  if (new URLSearchParams(location.search).has('lob')) {
-    // capture aid: open the lobby with a filled room block, no clicking needed
-    document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
-    game.ui.show('lobby');
-    game._lobRoomLines('8VCW', 'gvda4kw6');
-    const st = document.getElementById('lob-status');
-    if (st) st.textContent = 'ROOM 8VCW READY';
-    const nm = document.getElementById('lob-name');
-    if (nm) nm.value = 'FADY';
-    return;
-  }
   (async () => {
     while (game.state === 'boot') await wait(150);
+    if (new URLSearchParams(location.search).has('lob')) {
+      document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+      game.ui.show('lobby');
+      game._lobRoomLines('8VCW', 'gvda4kw6');
+      const st = document.getElementById('lob-status');
+      if (st) st.textContent = 'ROOM 8VCW READY';
+      const nm = document.getElementById('lob-name');
+      if (nm) nm.value = 'FADY';
+      return;
+    }
     await ticks(3);
     if (location.search.includes('wpn=1')) {
       document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));

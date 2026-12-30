@@ -345,6 +345,7 @@ html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pr
 .lob-row{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;min-width:0}
 .lob-row input,.lob-row select{flex:1;min-width:0;background:#0d1219;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#e8eef6;font:600 14px/1 system-ui,sans-serif;padding:11px 12px;letter-spacing:.06em}
 .lob-row .mbtn{flex:1 1 120px;min-width:0}
+.lob-row .mbtn.sm{flex:0 0 auto;min-width:88px}
 .lob-show{display:flex;flex-direction:column;gap:7px;font:700 13px/1.5 system-ui,sans-serif;color:#e8eef6;letter-spacing:.14em;text-align:left;padding:10px 12px;border:1px dashed rgba(255,138,31,.5);border-radius:10px;overflow:hidden}
 .lob-show .lk{display:block;font:700 9px/1.5 system-ui,sans-serif;letter-spacing:.24em;color:#8b98a8}
 .lob-show .lv{display:block;font:700 14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.04em;color:#e8eef6;overflow-wrap:anywhere;word-break:break-all}
@@ -358,3 +359,5 @@ html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pr
 .lob-p.host i{color:#ff8a1f}
 .lob-chat{max-height:120px;overflow:auto;font:500 12px/1.5 system-ui,sans-serif;color:#9fb0c2;display:flex;flex-direction:column;gap:3px}
 .lob-chat b{color:#ff8a1f}
+
+.lob-list:empty,.lob-chat:empty{display:none}
