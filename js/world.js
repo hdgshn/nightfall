@@ -39,6 +39,7 @@ export class World {
     this.renderer = renderer;
     this.scene = scene;
     this.quality = quality;
+    this.lampLights = [];
     this.collider = new Collider();
     this.lights = [];
     this.fires = [];
@@ -156,9 +157,10 @@ export class World {
     sun.position.set(138, 104, 168);
     sun.castShadow = this.quality !== 'low';
     const sc = sun.shadow;
-    sc.mapSize.set(this.quality === 'high' ? 2048 : 1024, this.quality === 'high' ? 2048 : 1024);
-    sc.camera.near = 1; sc.camera.far = 520;
-    const d = 145;
+    const smallMap = this.quality !== 'high';
+    sc.mapSize.set(this.quality === 'high' ? 2048 : smallMap ? 512 : 1024, this.quality === 'high' ? 2048 : smallMap ? 512 : 1024);
+    sc.camera.near = 1; sc.camera.far = 420;
+    const d = this.quality === 'low' ? 70 : this.quality === 'high' ? 145 : 100;
     sc.camera.left = -d; sc.camera.right = d; sc.camera.top = d; sc.camera.bottom = -d;
     sc.bias = -0.0006;
     sc.normalBias = 0.04;
@@ -408,15 +410,17 @@ export class World {
         this.collider.add(x - 0.22, z - 0.22, x + 0.22, z + 0.22, 0, 7.4);
       }
     }
-    // a few real lights near the middle of the map
-    lampPositions.sort((a, b) => (a[0] ** 2 + a[2] ** 2) - (b[0] ** 2 + b[2] ** 2));
-    const nLights = this.quality === 'low' ? 4 : 10;
-    for (let i = 0; i < Math.min(nLights, lampPositions.length); i++) {
-      const [x, y, z] = lampPositions[i];
-      const pl = new THREE.PointLight(0xffcf92, 120, 34, 2);
-      pl.position.set(x, y - 0.15, z);
+    // Real street lights are the most expensive thing on a mobile GPU, so the
+    // scene keeps a fixed pool of them (never more, so shaders never recompile)
+    // and re-assigns the pool to the nearest lamps as the player walks.
+    this.lampPositions = lampPositions;
+    const nLights = this.quality === 'low' ? 3 : 4;
+    for (let i = 0; i < nLights; i++) {
+      const pl = new THREE.PointLight(0xffcf92, 110, 30, 2);
+      pl.position.set(0, -50, 0);
       this.root.add(pl);
       this.lights.push(pl);
+      this.lampLights.push(pl);
     }
     // warm pool on the asphalt under every lamp, so the street reads as lit
     // from a distance where the real lights do not reach
@@ -450,12 +454,15 @@ export class World {
       sp.scale.set(4.6, 4.6, 1);
       pools.add(sp);
     }
+    this.poolMeshes = [];
     for (const [x, , z] of lampPositions) {
       const m = new THREE.Mesh(poolGeo, poolMat);
       m.position.set(x, this.groundHeightAt(x, z) + 0.03, z);
       m.renderOrder = 2;
       pools.add(m);
+      this.poolMeshes.push({ m, x, z });
     }
+    this.poolTick = 0;
     this.root.add(pools);
 
     // ---- traffic lights ----
@@ -700,9 +707,9 @@ export class World {
       fire.position.set(x, 1.5, z);
       fire.scale.set(1.15, 1.9, 1);
       this.root.add(fire);
-      const light = new THREE.PointLight(0xff8a30, 18, 20, 2);
-      light.position.set(x, 1.8, z);
-      this.root.add(light);
+      // no real PointLight per barrel: nine of them was nine extra lights in
+      // every shader. The sprite and the emissive core carry the look instead.
+      const light = null;
       // smoke plume
       const smokes = [];
       for (let s = 0; s < 5; s++) {
@@ -780,10 +787,39 @@ export class World {
       this.sun.position.set(playerPos.x - 140, 90, playerPos.z + 120);
       this.sun.target.updateMatrixWorld();
     }
+    // nearest street lamps get the real lights; the rest keep their glow only
+    if (this.lampLights && this.lampPositions) {
+      const px = playerPos.x, pz = playerPos.z;
+      if (!this._lampSort || (this._lampTick = (this._lampTick || 0) + dt) > 0.4) {
+        this._lampTick = 0;
+        this._lampSort = this.lampPositions
+          .map((p) => ({ p, d: (p[0] - px) ** 2 + (p[2] - pz) ** 2 }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, this.lampLights.length);
+      }
+      for (let i = 0; i < this.lampLights.length; i++) {
+        const e = this._lampSort[i];
+        if (!e) continue;
+        this.lampLights[i].position.set(e.p[0], e.p[1] - 0.15, e.p[2]);
+      }
+    }
+    // only the pools close to the player are drawn (huge overdraw otherwise)
+    if (this.poolMeshes) {
+      this.poolTick += dt;
+      if (this.poolTick > 0.5) {
+        this.poolTick = 0;
+        const px = playerPos.x, pz = playerPos.z;
+        const near = this.poolMeshes
+          .map((p) => ({ p, d: (p.x - px) ** 2 + (p.z - pz) ** 2 }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, 14);
+        const keep = new Set(near.map((n) => n.p.m));
+        for (const p of this.poolMeshes) p.m.visible = keep.has(p.m);
+      }
+    }
     for (const f of this.fires) {
       const fl = 0.75 + Math.sin(time * 9 + f.seed) * 0.12 + Math.sin(time * 21 + f.seed * 2) * 0.08;
       f.fire.scale.set(1.05 * fl, 1.8 * fl, 1);
-      f.light.intensity = 15 * fl + rand(0, 3);
       for (const s of f.smokes) {
         s.phase += dt * 0.11;
         if (s.phase > 1) s.phase -= 1;

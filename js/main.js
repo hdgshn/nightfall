@@ -26,8 +26,10 @@ class Game {
   async init() {
     this.testMode = location.search.includes('test=');
     const canvas = document.getElementById('gl');
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const touchDev = isTouch();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !touchDev, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
+    // a phone at DPR 3 was drawing 9x the pixels for no visible gain
+    this.renderer.setPixelRatio(touchDev ? Math.min(devicePixelRatio, 1) : Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -97,13 +99,17 @@ class Game {
   applySettings(s) {
     this.settings = s;
     this.audio.setVolume(s.vol);
-    const pr = s.quality === 'low' ? 0.75 : s.quality === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.35);
+    const touchDev = isTouch();
+    const pr = touchDev
+      ? (s.quality === 'low' ? 0.72 : 1)
+      : (s.quality === 'low' ? 0.85 : s.quality === 'high' ? Math.min(devicePixelRatio, 2) : Math.min(devicePixelRatio, 1.35));
     this.renderer.setPixelRatio(pr);
     const shadows = s.shadows !== 'off';
     this.renderer.shadowMap.enabled = shadows;
     if (this.world && this.world.sun) {
       this.world.sun.castShadow = shadows;
-      this.world.sun.shadow.mapSize.set(s.shadows === 'high' ? 2048 : 1024, s.shadows === 'high' ? 2048 : 1024);
+      const sm = touchDev ? (s.shadows === 'high' ? 1024 : 512) : (s.shadows === 'high' ? 2048 : 1024);
+      this.world.sun.shadow.mapSize.set(sm, sm);
       if (this.world.sun.shadow.map) { this.world.sun.shadow.map.dispose(); this.world.sun.shadow.map = null; }
     }
     const fov = s.fov || 85;
@@ -116,6 +122,7 @@ class Game {
   // ---------------- run lifecycle ----------------
   startRun() {
     this.audio.init(); this.audio.resume();
+    this.autoQ = { n: 0, sum: 0 };
     this.player.spawn(0, 13, Math.PI); // mid-block: spawning on a crosswalk put a white stripe across the whole screen
     this.enemies.clear();
     this.wave = 0;
@@ -262,6 +269,27 @@ class Game {
 
   updatePlaying(dt, t) {
     const inp = this.ui.input;
+    // ---- auto quality: watch real frame time for the first few seconds and
+    // settle on a level the phone can actually hold ----
+    if (this.autoQ && !this.testMode) {
+      this.autoQ.n++; this.autoQ.sum += dt;
+      if (this.autoQ.n >= 180) {
+        const avg = this.autoQ.sum / this.autoQ.n;
+        this.autoQ = null;
+        const s = Object.assign({}, this.ui.settings);
+        let q = s.quality;
+        if (avg > 0.024 && q !== 'low') q = q === 'high' ? 'medium' : 'low';
+        else if (avg > 0.0175 && q === 'high') q = 'medium';
+        if (q !== s.quality) {
+          s.quality = q;
+          if (q === 'low' && s.shadows === 'high') s.shadows = 'low';
+          this.ui.settings = s;
+          if (this.ui.saveSettings) this.ui.saveSettings();
+          this.applySettings(s);
+          if (this.ui.toast) this.ui.toast('QUALITY ' + q.toUpperCase());
+        }
+      }
+    }
     // look
     const look = this.ui.consumeLook();
     if (look.dx || look.dy) this.player.look(look.dx, look.dy, inp.touchActive ? this.ui.settings.tsens : 1);
@@ -365,6 +393,27 @@ if (location.search.includes('test=')) {
         dpos.style.cssText = 'position:fixed;left:6px;bottom:120px;z-index:9999;color:#0f0;background:#000;font:11px monospace;padding:3px';
         dpos.textContent = 'POS ' + [game.player.pos.x, game.player.pos.z, game.player.yaw, game.player.pitch].map(v => v.toFixed(2)).join(' ');
         document.body.appendChild(dpos);
+      }
+      if (location.search.includes('perf=1')) {
+        const gl = game.renderer.getContext();
+        const N = 45;
+        game.loop(); gl.finish();
+        const t0 = performance.now();
+        for (let i = 0; i < N; i++) { game.loop(); gl.finish(); }
+        const ms = (performance.now() - t0) / N;
+        let nl = 0, ns = 0;
+        game.scene.traverse((o) => { if (o.isLight) { nl++; if (o.castShadow) ns++; } });
+        const info = game.renderer.info.render;
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;color:#0f0;background:#000;font:14px monospace;padding:8px;white-space:pre;line-height:1.4;border:1px solid #0f0';
+        d.textContent = 'PERF ' + ms.toFixed(1) + 'ms  ' + (1000 / ms).toFixed(0) + 'fps\n'
+          + 'calls ' + info.calls + '  tris ' + Math.round(info.triangles / 1000) + 'k\n'
+          + 'lights ' + nl + ' (shadow ' + ns + ')\n'
+          + 'pr ' + game.renderer.getPixelRatio().toFixed(2) + '  ' + game.settings.quality
+          + '  shadowmap ' + (game.world.sun ? game.world.sun.shadow.mapSize.x : 0);
+        document.body.appendChild(d);
+        document.title = 'PERF ' + ms.toFixed(1) + ' ' + info.calls + ' ' + nl;
+        await ticks(2);
       }
       if (location.search.includes('ads=1')) { game.ui.input.aim = true; await ticks(40); }
       if (location.search.includes('sdump=1')) {
