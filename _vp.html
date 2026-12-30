@@ -9,9 +9,18 @@ async function clean(){
   try { const ks = await caches.keys(); for (const k of ks) await caches.delete(k); } catch(e){}
 }
 clean().then(()=>{
+const langQ = (q.get('q') || '').match(/lang=(ar|en)/);
+if (langQ) { try { localStorage.setItem('nf-lang', langQ[1]); } catch (e) {} }
+document.title = 'seeded=' + (localStorage.getItem('nf-lang') || 'none');
 const f = document.createElement('iframe');
 f.width = w; f.height = h; f.style.width = w + 'px'; f.style.height = h + 'px';
 f.src = 'index.html' + (q.get('q') ? '?' + q.get('q') : '');
+f.addEventListener('load', () => {
+  try {
+    const d = f.contentDocument;
+    setTimeout(() => { document.title = 'iframe lang=' + d.documentElement.lang + ' dir=' + d.documentElement.dir + ' q=' + (d.location.search || 'none') + ' sample=' + (d.querySelector('.mb-t') ? d.querySelector('.mb-t').textContent.trim() : '?'); }, 3000);
+  } catch (e) { document.title = 'iframe check failed: ' + e.message; }
+});
 document.body.appendChild(f);
 });
 </script>

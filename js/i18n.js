@@ -44,6 +44,33 @@ const NFI18N = (() => {
     'Low': 'منخفضة',
     'Off': 'إيقاف',
     'On': 'تشغيل',
+    // pause panel
+    'PAUSED': 'توقف مؤقت',
+    'LAYOUT': 'ترتيب الأزرار',
+    'Move the on-screen controls': 'حرّك أزرار اللعب',
+    'Leave this run': 'اخرج من الجولة',
+    'Back to the fight': 'ارجع للقتال',
+    'Leave this run? Your wave and kills are lost.': 'تخرج من الجولة؟ الموجة والقتلات هتضيع.',
+    'KEEP PLAYING': 'كمّل لعب',
+    'QUIT RUN': 'اخرج',
+    'DRAG THE CONTROLS': 'اسحب الأزرار لترتيبها',
+    'RESET': 'إرجاع',
+    'DONE': 'تم',
+    'CONTROLS CANNOT OVERLAP': 'الأزرار مايصحش تتراكب',
+    'LAYOUT RESET': 'رجع الترتيب الأصلي',
+    // hud + touch
+    'FIRE': 'نار',
+    'AIM': 'تصويب',
+    'JUMP': 'قفز',
+    'CROUCH': 'انخفاض',
+    'SWAP': 'تبديل',
+    'RUN': 'جري',
+    'RELOAD': 'تعبئة',
+    'SURVIVE': 'انجُ',
+    'YOU DIED': 'مُت',
+    'Language': 'اللغة',
+    'English': 'English',
+    'العربية': 'العربية',
     // hud
     'WAVE': 'موجة',
     'AMMO': 'الذخيرة',
@@ -58,7 +85,7 @@ const NFI18N = (() => {
     'SWAP': 'تبديل',
   };
 
-  const SKIP = new Set(['SCRIPT', 'STYLE', 'CANVAS', 'SELECT', 'OPTION', 'INPUT']);
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'CANVAS', 'SELECT', 'INPUT']);
   let lang = 'en';
 
   function walkReplace(fn) {
@@ -92,6 +119,10 @@ const NFI18N = (() => {
   }
 
   const detect = () => {
+    try {
+      const q = new URLSearchParams(location.search).get('lang');
+      if (q === 'ar' || q === 'en') return q;
+    } catch (e) { }
     let saved = null;
     try { saved = localStorage.getItem('nf-lang'); } catch (e) {}
     if (saved === 'ar' || saved === 'en') return saved;
@@ -100,3 +131,6 @@ const NFI18N = (() => {
 
   return { setLang, detect, reapply: () => setLang(lang), get lang() { return lang; }, AR };
 })();
+
+// expose for the module scripts (a top-level const does not become a window property)
+window.NFI18N = NFI18N;

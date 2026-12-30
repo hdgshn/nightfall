@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr" translate="no" class="notranslate">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#07090d">
+<meta name="google" content="notranslate">
+<meta name="robots" content="notranslate">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>NIGHTFALL: Dead City</title>
@@ -91,6 +93,9 @@
       <button class="xbtn" data-act="back">CLOSE</button>
     </div>
     <div class="set-grid">
+      <label class="set-row"><span>Language</span>
+        <select id="set-lang"><option value="en">English</option><option value="ar">العربية</option></select>
+      </label>
       <label class="set-row"><span>Graphics quality</span>
         <select id="set-quality"><option value="low">Low (fast)</option><option value="med" selected>Medium</option><option value="high">High</option></select>
       </label>
@@ -301,6 +306,7 @@
   }
 })();
 </script>
+<script src="js/i18n.js"></script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -284,3 +284,34 @@ body.laying-out #look-zone,body.laying-out #stick-zone{pointer-events:none}
 body.laying-out .tbtn,body.laying-out #stick-base,body.laying-out .pause-btn{pointer-events:auto;cursor:grab;
   outline:2px dashed rgba(255,106,26,.8);outline-offset:3px;touch-action:none}
 body.laying-out .tbtn.dragging,body.laying-out #stick-base.dragging{outline-style:solid;cursor:grabbing;z-index:40}
+
+/* ---------- Arabic / RTL ---------- */
+html[lang="ar"] body{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pro','Arial',system-ui,sans-serif}
+html[lang="ar"] .logo-main,html[lang="ar"] .brand,html[lang="ar"] .mb-t,html[lang="ar"] .pc-title,
+html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pro','Arial',system-ui,sans-serif;letter-spacing:0}
+[dir="rtl"] .mbtn{text-align:right;border-left:1px solid var(--line);border-right:3px solid rgba(255,255,255,.25)}
+[dir="rtl"] .mbtn.primary{border-right-color:var(--acc)}
+[dir="rtl"] .mbtn.ghost{border-right-color:rgba(255,255,255,.14)}
+[dir="rtl"] .mbtn:hover{transform:translateX(-6px);border-right-color:var(--acc)}
+[dir="rtl"] .tagline{border-left:0;border-right:2px solid var(--acc);padding-left:0;padding-right:12px}
+[dir="rtl"] .logo-sub{letter-spacing:.2em}
+[dir="rtl"] .menu-foot{direction:rtl}
+[dir="rtl"] .set-row{flex-direction:row-reverse}
+[dir="rtl"] .pc-row b{font-family:'Segoe UI','Noto Naskh Arabic',Arial,sans-serif}
+[dir="rtl"] .pause-btn{inset-inline-end:auto;inset-inline-start:calc(10px + env(safe-area-inset-left))}
+
+/* ---------- settings / arsenal must never overflow on a phone, in either direction ---------- */
+.ar-wrap,.set-wrap{min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.set-grid{min-width:0}
+.set-row{min-width:0}
+.set-row > span{flex:1 1 auto;min-width:0}
+.set-row select,.set-row input[type=range]{min-width:0;max-width:54%;flex:0 1 auto}
+@media (max-width:900px){
+  .set-grid{grid-template-columns:minmax(0,1fr)}
+  .ar-head{flex-wrap:wrap;gap:10px}
+}
+
+/* numbers and the minimap stay LTR even in Arabic */
+[dir="rtl"] .ammo,[dir="rtl"] #ammo-mag,[dir="rtl"] #ammo-res,[dir="rtl"] .pc-row b,
+[dir="rtl"] .set-row b,[dir="rtl"] #hp-num,[dir="rtl"] #wave-num,[dir="rtl"] .wstats b,
+[dir="rtl"] #minimap,[dir="rtl"] .wpn-name{direction:ltr;unicode-bidi:isolate}

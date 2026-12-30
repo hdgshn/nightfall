@@ -339,6 +339,24 @@ addEventListener('error', (e) => { DIAG.errors.push(String(e.message) + ' @' + (
 addEventListener('unhandledrejection', (e) => { DIAG.errors.push('promise: ' + String((e.reason && e.reason.message) || e.reason)); });
 window.__diag = DIAG;
 
+if (location.search.includes('lang=')) {
+  const l = location.search.split('lang=')[1].slice(0, 2);
+  try { localStorage.setItem('nf-lang', l); } catch (e) { }
+}
+
+if (location.search.includes('screen=settings')) {
+  let tries = 0;
+  const iv = setInterval(() => {
+    tries++;
+    const menu = document.getElementById('menu');
+    if (menu && !menu.classList.contains('hidden')) {
+      const b = menu.querySelector('[data-act="settings"]');
+      if (b) b.click();
+      clearInterval(iv);
+    } else if (tries > 60) clearInterval(iv);
+  }, 700);
+}
+
 if (location.search.includes('test=')) {
   game.testMode = true;
   if (location.search.includes('test=2')) game.debugView = 'weapon';

@@ -18,6 +18,7 @@ export class UI {
       touchSens: 1,
     };
     this.settings = this._loadSettings();
+    if (window.NFI18N) window.NFI18N.setLang(window.NFI18N.detect());
     this._bindMenu();
     this._bindSettings();
     this._bindTouch();
@@ -39,6 +40,14 @@ export class UI {
     try { localStorage.setItem('nightfall.settings', JSON.stringify(this.settings)); } catch (e) { }
   }
   _bindSettings() {
+    const langSel = $('set-lang');
+    if (langSel && window.NFI18N) {
+      langSel.value = window.NFI18N.detect();
+      langSel.addEventListener('change', () => {
+        window.NFI18N.setLang(langSel.value);
+        this.toast(langSel.value === 'ar' ? 'تم تغيير اللغة' : 'LANGUAGE SET');
+      });
+    }
     const s = this.settings;
     const q = $('set-quality'), sh = $('set-shadows'), fov = $('set-fov'), sens = $('set-sens'),
       vol = $('set-vol'), ts = $('set-tsens'), gore = $('set-gore');
