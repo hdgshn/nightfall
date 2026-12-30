@@ -81,34 +81,55 @@ export class Vehicle {
       const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
       found.push({ mesh: o, p: c, v: o.geometry.attributes.position ? o.geometry.attributes.position.count : 0, nm: (o.name || '').slice(-22) });
     });
-    const buckets = new Map();
-    // classify in the CAR's own frame, not world space (the car is rotated):
-    // nose is -Z, width is X. The rear axle is a single mesh spanning both
-    // rear wheels, so it gets one pivot of its own.
-    for (const f of found) {
-      const l = root.worldToLocal(f.p.clone());
-      const key = l.z < 0 ? 'F' + (l.x < 0 ? 'L' : 'R') : 'B';
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push(f);
+    // Work in the CAR's own frame: the body is rotated in world space, so world
+    // x/z signs say nothing about which wheel is which.
+    const local = found.map((f) => ({ mesh: f.mesh, l: root.worldToLocal(f.p.clone()) }));
+
+    // cluster the wheels into two axles by their local z
+    const axles = [];
+    for (const f of local) {
+      let a = axles.find((x) => Math.abs(x.z - f.l.z) < 0.5);
+      if (!a) { a = { z: f.l.z, items: [] }; axles.push(a); }
+      a.items.push(f);
+      a.z = a.items.reduce((acc, it) => acc + it.l.z, 0) / a.items.length;
     }
+    axles.sort((p, q) => p.z - q.z);
+
+    // which end is the front? The end with more body beyond its axle (bonnet
+    // overhang is longer than the boot), so no assumption about model facing.
+    let bMin = Infinity, bMax = -Infinity;
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const bb = new THREE.Box3().setFromObject(o);
+      const c1 = root.worldToLocal(bb.min.clone()), c2 = root.worldToLocal(bb.max.clone());
+      bMin = Math.min(bMin, c1.z, c2.z); bMax = Math.max(bMax, c1.z, c2.z);
+    });
+    const frontAtNeg = axles.length >= 2
+      ? Math.abs(axles[0].z - bMin) > Math.abs(axles[axles.length - 1].z - bMax)
+      : true;
 
     const wheels = [];
-    if (buckets.size >= 2) {
-      for (const list of buckets.values()) {
+    for (const a of axles) {
+      const isFront = axles.length < 2 ? true : (frontAtNeg ? a === axles[0] : a === axles[axles.length - 1]);
+      // split this axle left/right (a single rear-axle mesh stays one group)
+      const sides = new Map();
+      for (const it of a.items) {
+        const key = it.l.x < -0.05 ? 'L' : it.l.x > 0.05 ? 'R' : 'C';
+        if (!sides.has(key)) sides.set(key, []);
+        sides.get(key).push(it);
+      }
+      for (const list of sides.values()) {
         const centre = new THREE.Vector3();
-        for (const f of list) centre.add(f.p);
+        for (const it of list) centre.add(it.l);
         centre.multiplyScalar(1 / list.length);
-        root.worldToLocal(centre);
-        // remember the local z to tell the front pair from the rear axle
         const steer = new THREE.Group();
         steer.position.copy(centre);
         root.add(steer);
         const roll = new THREE.Group();
         steer.add(roll);
         steer.updateMatrixWorld(true);
-        for (const f of list) roll.attach(f.mesh);
-        // the model's length runs along local Z; the nose is -Z
-        wheels.push({ steer, roll, front: centre.z < 0 });
+        for (const it of list) roll.attach(it.mesh);
+        wheels.push({ steer, roll, front: isFront });
       }
     }
 

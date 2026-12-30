@@ -291,6 +291,8 @@ class Game {
     if (this.vehicle.enter(parked, this.player)) {
       if (this.weapons) this.weapons.enabled = false;
       this.ui.input.aim = false;
+      const am = document.querySelector('.hud-br');
+      if (am) am.style.display = 'none';
     }
   }
 
@@ -298,6 +300,8 @@ class Game {
     if (!this.vehicle || !this.vehicle.driving) return;
     this.vehicle.exit(this.player);
     if (this.weapons) this.weapons.enabled = true;
+    const am = document.querySelector('.hud-br');
+    if (am) am.style.display = '';
   }
 
   updatePlaying(dt, t) {
@@ -376,6 +380,14 @@ class Game {
       if (inp.car) { inp.car = false; if (near) this.enterCar(near); }
     }
     this.player.update(dt, this.vehicle.driving ? this._noInput : inp);
+    if (this.vehicle.driving) {
+      // third person: pull back and up behind the car so he can see where he is going
+      const v = this.vehicle.current;
+      const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+      this.camera.position.set(v.pos.x - fx * 6.6, v.pos.y + 2.75, v.pos.z - fz * 6.6);
+      this.camera.lookAt(v.pos.x + fx * 5.5, v.pos.y + 1.05, v.pos.z + fz * 5.5);
+      this.camera.rotation.z = 0;
+    }
     this.weapons.update(dt, inp, this.enemies);
     this.enemies.update(dt, t);
     this.world.update(dt, this.player.pos, t);
