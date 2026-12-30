@@ -555,6 +555,7 @@ export class World {
         carTemplates.push(holder);
       } catch (e) { console.warn('car model failed', spec.file, e); }
     }
+    const carMergedMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 });
     const carPaint = [0x2f3a45, 0x6b7076, 0x8d2f2f, 0x27404f, 0xb9b6ae, 0x3c4a34, 0x5a4632, 0x9c9a92];
     const makeCar = (template, burnt, colorHex) => {
       const car = template.clone(true);
@@ -576,9 +577,33 @@ export class World {
         body.material.metalness = 0.6;
         body.material.roughness = 0.34;
       }
-      return car;
+      // Bake every part of the car into one geometry with vertex colours so a
+      // whole car is a single draw call instead of one per panel.
+      car.updateMatrixWorld(true);
+      const parts = [];
+      car.traverse((o) => {
+        if (!o.isMesh) return;
+        let g = o.geometry.clone();
+        if (g.index) g = g.toNonIndexed();
+        g.applyMatrix4(o.matrixWorld);
+        const c = (o.material && o.material.color) ? o.material.color : new THREE.Color(0xffffff);
+        const n = g.attributes.position.count;
+        const arr = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+        g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+        for (const key of Object.keys(g.attributes)) {
+          if (key !== 'position' && key !== 'normal' && key !== 'color') g.deleteAttribute(key);
+        }
+        parts.push(g);
+      });
+      const geo = mergeGeometries(parts, false);
+      if (!geo) return car;
+      const mesh = new THREE.Mesh(geo, carMergedMat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.userData.burnt = !!burnt;
+      return mesh;
     };
-    const CAR_CAP = 150;
+    const CAR_CAP = 260;
     const addCar = (x, z, yaw, burnt) => {
       if ((this.cars ? this.cars.length : 0) >= CAR_CAP) return;
       const L = rand(4.5, 4.85), Wd = rand(1.82, 1.95);
@@ -604,16 +629,16 @@ export class World {
         for (let k = 0; k < 4; k++) {
           if (rnd() < 0.45) continue;
           const along = rand(bl.minZ + 6, bl.maxZ - 6);
-          const x = side < 0 ? bl.minX - 4.2 : bl.maxX + 4.2;
+          const x = side < 0 ? bl.minX - 5.0 : bl.maxX + 5.0;
           if (!this.nav.isFree(x, along)) continue;
-          addCar(x, along, Math.PI / 2 + rand(-0.08, 0.08), rnd() < 0.45);
+          addCar(x, along, Math.PI / 2 + rand(-0.04, 0.04), rnd() < 0.45);
         }
         for (let k = 0; k < 3; k++) {
           if (rnd() < 0.5) continue;
           const along = rand(bl.minX + 6, bl.maxX - 6);
-          const z = side < 0 ? bl.minZ - 4.2 : bl.maxZ + 4.2;
+          const z = side < 0 ? bl.minZ - 5.0 : bl.maxZ + 5.0;
           if (!this.nav.isFree(along, z)) continue;
-          addCar(along, z, rand(-0.08, 0.08), rnd() < 0.5);
+          addCar(along, z, rand(-0.04, 0.04), rnd() < 0.5);
         }
       }
     }
