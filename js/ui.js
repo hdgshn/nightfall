@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 export class UI {
   constructor(game) {
     this.game = game;
-    this.screens = ['loading', 'menu', 'arsenal', 'settings', 'credits', 'pause', 'dead', 'layout'];
+    this.screens = ['loading', 'menu', 'lobby', 'arsenal', 'settings', 'credits', 'pause', 'dead', 'layout'];
     this.el = {};
     for (const s of this.screens) this.el[s] = $(s);
     this.hud = $('hud');
@@ -75,6 +75,11 @@ export class UI {
         switch (act) {
           case 'play': this.game.startRun(); break;
           case 'arsenal': this.show('arsenal'); break;
+          case 'online': this.show('lobby'); this.game.openLobby && this.game.openLobby(); break;
+          case 'lobcreate': this.game.createRoom && this.game.createRoom(); break;
+          case 'lobjoin': this.game.joinRoom && this.game.joinRoom(); break;
+          case 'lobstart': this.game.hostStart && this.game.hostStart(); break;
+          case 'lobsend': this.game.lobbyChat && this.game.lobbyChat(); break;
           case 'settings': this.prevScreen = this.current; this.show('settings'); break;
           case 'credits': this.show('credits'); break;
           case 'online': this.toast('ONLINE SQUADS ARRIVE IN STAGE 2'); break;

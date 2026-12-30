@@ -336,3 +336,19 @@ html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pr
 [dir="rtl"] .ammo,[dir="rtl"] #ammo-mag,[dir="rtl"] #ammo-res,[dir="rtl"] .pc-row b,
 [dir="rtl"] .set-row b,[dir="rtl"] #hp-num,[dir="rtl"] #wave-num,[dir="rtl"] .wstats b,
 [dir="rtl"] #minimap,[dir="rtl"] .wpn-name{direction:ltr;unicode-bidi:isolate}
+
+/* ---- online lobby ---- */
+.lob{width:min(420px,92vw);max-height:86vh;overflow:auto;background:rgba(8,11,16,.92);border:1px solid rgba(255,255,255,.10);border-radius:16px;padding:18px 16px;display:flex;flex-direction:column;gap:10px}
+.lob-head{font:700 20px/1 system-ui,sans-serif;letter-spacing:.18em;color:#ff8a1f;display:flex;justify-content:space-between;align-items:center}
+.lob-head span{font:600 10px/1 system-ui,sans-serif;letter-spacing:.12em;color:#8b98a8;border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 9px}
+.lob-row{display:flex;gap:8px;align-items:stretch}
+.lob-row input,.lob-row select{flex:1;min-width:0;background:#0d1219;border:1px solid rgba(255,255,255,.12);border-radius:10px;color:#e8eef6;font:600 14px/1 system-ui,sans-serif;padding:11px 12px;letter-spacing:.06em}
+.lob-row .mbtn{flex:0 0 auto;min-width:96px}
+.lob-show{font:700 13px/1.2 system-ui,sans-serif;color:#e8eef6;letter-spacing:.14em;text-align:center;padding:8px;border:1px dashed rgba(255,138,31,.5);border-radius:10px}
+.lob-show b{color:#ff8a1f;font-size:20px;letter-spacing:.28em}
+.lob-list{display:flex;flex-direction:column;gap:6px;min-height:40px}
+.lob-p{display:flex;justify-content:space-between;font:600 13px/1 system-ui,sans-serif;color:#cdd7e2;background:#0d1219;border-radius:9px;padding:9px 11px}
+.lob-p i{font-style:normal;color:#5fd08a}
+.lob-p.host i{color:#ff8a1f}
+.lob-chat{max-height:120px;overflow:auto;font:500 12px/1.5 system-ui,sans-serif;color:#9fb0c2;display:flex;flex-direction:column;gap:3px}
+.lob-chat b{color:#ff8a1f}

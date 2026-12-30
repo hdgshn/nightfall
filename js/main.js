@@ -8,6 +8,8 @@ import { Audio } from './audio.js';
 import { Vehicle } from './vehicle.js';
 import { UI } from './ui.js';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js';
+import { Net, newRoomCode } from './net.js';
+import { Remotes } from './remote.js';
 
 class Game {
   constructor() {
@@ -36,6 +38,14 @@ class Game {
     this.harnessVehCam = _tq.get('vehcam');
     this.testSteer = parseFloat(_tq.get('steer') || '0');
     this.testWpn = _tq.get('w');
+    this.harnessRoom = _tq.get('room');
+    this.harnessAuto = _tq.get('auto');
+    this.harnessName = _tq.get('name') || 'PLAYER';
+    this.net = new Net();
+    this.remotes = null;
+    this.online = null;
+    this._netT = 0;
+    this._host = false;
     const canvas = document.getElementById('gl');
     const touchDev = isTouch();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !touchDev, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
@@ -320,6 +330,117 @@ class Game {
     if (am) am.style.display = '';
   }
 
+  // ---------------- online: lobby, presence, state ----------------
+  openLobby() {
+    const n = document.getElementById('lob-name');
+    if (n && !n.value) n.value = localStorage.getItem('nightfall.name') || '';
+    this._lobbyStatus();
+  }
+  _lobbyStatus() {
+    const el = document.getElementById('lob-status');
+    if (el) el.textContent = (this.net.status || 'offline').toUpperCase();
+  }
+  _lobbyRender(list) {
+    const el = document.getElementById('lob-list');
+    if (!el) return;
+    const mine = { id: this.net.id, name: (this.net.me && this.net.me.name) || 'YOU', ready: true, host: this._host };
+    const all = [mine].concat(list || []);
+    el.innerHTML = all.map((p) => '<div class="lob-p' + (p.host ? ' host' : '') + '"><span>' +
+      String(p.name || '').replace(/[<>&"]/g, '') + (p.host ? ' \u00b7 HOST' : '') + '</span><i>' +
+      (p.ready ? 'READY' : 'WAITING') + '</i></div>').join('');
+  }
+  _lobbyChatLine(who, text) {
+    const el = document.getElementById('lob-chat');
+    if (!el) return;
+    const d = document.createElement('div');
+    d.innerHTML = '<b>' + String(who).replace(/[<>&"]/g, '').slice(0, 12) + '</b> ' + String(text).replace(/[<>&"]/g, '').slice(0, 120);
+    el.appendChild(d);
+    el.scrollTop = el.scrollHeight;
+  }
+  _netWire() {
+    this.net.onStatus = () => this._lobbyStatus();
+    this.net.onPeers = (list) => {
+      this._lobbyRender(list);
+      if (this.remotes && this.online && this.online.inMatch) for (const p of list) this.remotes.add(p);
+    };
+    this.net.onState = (id, st) => {
+      if (!this.remotes || id === this.net.id) return;
+      if (!this.remotes.list.has(id)) {
+        const p = this.net.peers.get(id) || { id, name: 'PLAYER' };
+        if (!this.remotes.add(p)) return;
+      }
+      this.remotes.applyState(id, st);
+    };
+    this.net.onChat = (who, text) => this._lobbyChatLine(who, text);
+    this.net.onEvent = (e) => { if (e === 'start') this.beginOnlineMatch(); };
+  }
+  async _joinNet(code, name, host) {
+    this._netWire();
+    this._host = host;
+    this.online = { code, name, host, inMatch: false };
+    const sq = document.getElementById('lob-squad');
+    // connect first: the character model can take a moment to load and the
+    // room must not wait for it
+    this.net.join(code, { name, host, ready: true, squad: sq ? +sq.value : 2 });
+    this._lobbyStatus();
+    if (!this.remotes) {
+      this.remotes = new Remotes(this.scene);
+      this.remotes.load().then(() => {
+        if (this.online && this.online.inMatch) for (const p of this.net.peers.values()) this.remotes.add(p);
+      }).catch((e) => {
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:4px;bottom:120px;z-index:99999;color:#f66;background:#000;font:11px monospace;padding:4px';
+        d.textContent = 'REMOTE ERR ' + e.message;
+        document.body.appendChild(d);
+      });
+    }
+  }
+  async createRoom() {
+    const n = document.getElementById('lob-name');
+    const name = ((n && n.value) || 'PLAYER').trim().slice(0, 12) || 'PLAYER';
+    try { localStorage.setItem('nightfall.name', name); } catch (e) { }
+    const code = newRoomCode();
+    await this._joinNet(code, name, true);
+    const show = document.getElementById('lob-show');
+    if (show) {
+      show.classList.remove('hidden');
+      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2;letter-spacing:.06em">' +
+        location.origin + location.pathname + '?r=' + code + '</span>';
+    }
+  }
+  async joinRoom() {
+    const n = document.getElementById('lob-name');
+    const c = document.getElementById('lob-code');
+    const name = ((n && n.value) || 'PLAYER').trim().slice(0, 12) || 'PLAYER';
+    const code = ((c && c.value) || '').trim().toUpperCase();
+    if (code.length < 3) return;
+    try { localStorage.setItem('nightfall.name', name); } catch (e) { }
+    await this._joinNet(code, name, false);
+  }
+  hostStart() {
+    if (!this.online) return;
+    this.net.send('start', { by: this.net.id });
+    this.beginOnlineMatch();
+  }
+  beginOnlineMatch() {
+    if (!this.online || this.online.inMatch) return;
+    this.online.inMatch = true;
+    document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+    if (this.state !== 'playing') this.startRun();
+  }
+  lobbyChat() {
+    const el = document.getElementById('lob-msg');
+    if (!el || !el.value.trim()) return;
+    this.net.chat(el.value.trim());
+    el.value = '';
+  }
+  async netAutoJoin() {
+    const auto = this.harnessAuto || 'host';
+    await this._joinNet(this.harnessRoom, this.harnessName, auto === 'host');
+    this.beginOnlineMatch();
+    if (auto !== 'host') this.player.spawn(4.6, 11.0, Math.PI * 0.78);
+  }
+
   updatePlaying(dt, t) {
     try { this._updatePlaying(dt, t); } catch (e) {
       if (!this._loopErr) {
@@ -345,6 +466,7 @@ class Game {
       const rg = this.weapons.rigs[this.weapons.state.current];
       const d = (rg && rg.def) || {};
       let t = 'RIG ' + this.weapons.state.current + ' ' + (d.model || '');
+      if (this.harnessRoom) t = 'NET ' + this.net.status + ' room=' + this.harnessRoom + ' peers=' + this.net.peers.size + ' remote=' + (this.remotes ? this.remotes.list.size : 0) + ' | ' + t;
       const vv = this.vehicle && this.vehicle.current;
       if (vv) {
         const fronts = vv.wheels.filter((w) => w.front).length;
@@ -352,6 +474,20 @@ class Game {
       }
       this._wpnTag.textContent = t;
     }
+    // ---- online: publish my state, and animate everyone else
+    if (this.online && this.net.status === 'joined') {
+      this._netT -= dt;
+      if (this._netT <= 0) {
+        this._netT = 0.1;
+        const p = this.player.pos;
+        const mv = Math.hypot(this.player.vel.x, this.player.vel.z);
+        this.net.send('state', {
+          id: this.net.id, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2),
+          yaw: +this.player.yaw.toFixed(2), mv: +mv.toFixed(1),
+        });
+      }
+    }
+    if (this.remotes) this.remotes.update(dt);
     const inp = this.ui.input;
     if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);
     // ---- auto quality: watch real frame time for the first few seconds and
@@ -519,6 +655,7 @@ if (location.search.includes('test=')) {
       await ticks(10);
       game.weapons.select(new URLSearchParams(location.search).get('w') || 'akm');
       await ticks(10);
+      if (game.harnessRoom) game.netAutoJoin();
       const poseQ = new URLSearchParams(location.search).get('pose');
       if (poseQ) {
         const a = poseQ.split(',').map(Number);

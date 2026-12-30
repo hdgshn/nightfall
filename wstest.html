@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>ws test</title>
+<body style="font:14px monospace;background:#111;color:#0f0;padding:12px">
+<div id="out">starting</div>
+<script>
+const K='sb_publishable_QWFarPG6SRQbgNcjwvvK0w_d70K698M';
+const u='wss://nansdfsbpxsgswbrodlt.supabase.co/realtime/v1/websocket?apikey='+encodeURIComponent(K)+'&vsn=1.0.0';
+const o=document.getElementById('out');
+o.textContent='connecting to '+u;
+let step='connecting';
+const ws=new WebSocket(u);
+const log=(m)=>{step=m;o.textContent=step;};
+ws.onopen=()=>{log('OPEN'); ws.send(JSON.stringify({topic:'realtime:nf-WSTEST',event:'phx_join',payload:{config:{broadcast:{self:false,ack:false},presence:{key:'t1'},postgres_changes:[]}},ref:'1'}));};
+ws.onmessage=(e)=>{o.textContent='OPEN MSG '+String(e.data).slice(0,300);};
+ws.onerror=()=>{log('ERROR');};
+ws.onclose=(e)=>{log('CLOSED '+e.code+' '+(e.reason||''));};
+setTimeout(()=>{ if(o.textContent.startsWith('connecting')) o.textContent='TIMEOUT still '+step; },9000);
+</script>
