@@ -26,7 +26,7 @@ export const WEAPONS = {
     id: 'shotgun', name: 'M870', type: 'PUMP SHOTGUN', model: 'assets/models/shotgun.glb',
     mag: 6, reserve: 54, rpm: 72, dmg: 19, auto: false, pellets: 9,
     spread: 0.055, adsSpread: 0.038, recoil: 0.045, recoilY: 0.01,
-    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: 0, scale: 0.72,
+    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: 0, scale: 0.86,
     desc: '12 gauge. Nine pellets, room clearing close range. Useless past 40 metres.',
     stats: { dmg: 92, rate: 26, acc: 30, mob: 72 },
   },
@@ -430,6 +430,21 @@ export class Weapons {
       const def = WEAPONS[k];
       const gltf = await this.loader.loadAsync(def.model);
       const root = gltf.scene;
+      // the shotgun ships as a skinned mesh with no animation: its bone rig
+      // collapses the geometry into a featureless tube, so swap it for a static
+      // mesh built from the same bind-pose geometry
+      {
+        const skins = [];
+        root.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });
+        for (const sm of skins) {
+          const m = new THREE.Mesh(sm.geometry, sm.material);
+          m.name = sm.name;
+          m.position.copy(sm.position);
+          m.quaternion.copy(sm.quaternion);
+          m.scale.copy(sm.scale);
+          if (sm.parent) { sm.parent.add(m); sm.parent.remove(sm); }
+        }
+      }
       // normalise: centre at origin, longest axis along -Z
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3(); box.getSize(size);
@@ -438,9 +453,6 @@ export class Weapons {
       const holder = new THREE.Group();
       holder.add(root);
       holder.rotation.y = def.rotY || 0;
-      // some models (the shotgun) are authored lying along Y instead of Z: lay
-      // them down so the barrel points forward instead of standing upright
-      if (size.y > spanXZ * 2.5) holder.rotation.x = -Math.PI / 2;
       // scale so the weapon is roughly 0.62 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
@@ -775,7 +787,7 @@ export class Weapons {
     if (def.id === 'shotgun') {
       // the shotgun model is long: at the shared hip height its receiver and
       // stock sat below the bottom edge and only the barrel was on screen
-      hip.pos.set(0.045, 0.020, -0.58);
+      hip.pos.set(0.085, -0.115, -0.70);
       ads.pos.set(0.006, 0.012, -0.58);
     }
     // aim pose anchored to the modelled iron sights. The view model shrinks to

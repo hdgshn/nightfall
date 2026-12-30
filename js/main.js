@@ -327,7 +327,9 @@ class Game {
         this._wpnTag.style.cssText = 'position:fixed;left:4px;bottom:60px;z-index:99999;color:#0f0;background:#000;font:11px monospace;padding:3px';
         document.body.appendChild(this._wpnTag);
       }
-      this._wpnTag.textContent = 'RIG ' + this.weapons.state.current + ' ' + ((this.weapons.def && this.weapons.def.model) || '');
+      const rg = this.weapons.rigs[this.weapons.state.current];
+      const d = (rg && rg.def) || {};
+      this._wpnTag.textContent = 'RIG ' + this.weapons.state.current + ' ' + (d.model || '');
     }
     const inp = this.ui.input;
     if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);
