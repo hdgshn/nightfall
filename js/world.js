@@ -69,11 +69,11 @@ export class World {
 
   _materials() {
     const M = this.mats = {};
-    M.glass = facadeMaterial('glass', { litChance: 0.5, emissive: 1.5, tile: 14 });
+    M.glass = facadeMaterial('glass', { litChance: 0.4, emissive: 1.15, tile: 14 });
     M.glass2 = facadeMaterial('glass', { litChance: 0.28, emissive: 1.0, tile: 11, tint: '#1a222b' });
-    M.office = facadeMaterial('office', { litChance: 0.46, emissive: 1.3, tile: 12 });
+    M.office = facadeMaterial('office', { litChance: 0.38, emissive: 1.0, tile: 12 });
     M.office2 = facadeMaterial('office', { litChance: 0.3, emissive: 1.0, tile: 10, tint: '#6a6357' });
-    M.brick = facadeMaterial('brick', { litChance: 0.5, emissive: 1.25, tile: 9 });
+    M.brick = facadeMaterial('brick', { litChance: 0.42, emissive: 0.95, tile: 9 });
     M.panel = facadeMaterial('panel', { litChance: 0.34, emissive: 1.0, tile: 13 });
     M.dark = facadeMaterial('dark', { litChance: 0.2, emissive: 0.8, tile: 10 });
 
@@ -122,11 +122,6 @@ export class World {
     M.foliage = new THREE.MeshStandardMaterial({ color: 0x2f4630, roughness: 0.9 });
     M.trunk = new THREE.MeshStandardMaterial({ color: 0x3a2f26, roughness: 0.95 });
     M.glassBroken = new THREE.MeshStandardMaterial({ color: 0x0a1016, roughness: 0.25, metalness: 0.6 });
-    M.carPaint = new THREE.MeshStandardMaterial({ color: 0x5d2a24, roughness: 0.45, metalness: 0.55 });
-    M.burnt = new THREE.MeshStandardMaterial({ color: 0x1a1917, roughness: 0.96, metalness: 0.15 });
-    M.puddle = new THREE.MeshStandardMaterial({ color: 0x0a0e13, roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.85 });
-    M.patch = new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 0.95 });
-    M.awning = new THREE.MeshStandardMaterial({ color: 0x3a1c18, roughness: 0.9 });
   }
 
   async _sky() {
@@ -148,10 +143,10 @@ export class World {
     hdr.dispose();
     pmrem.dispose();
 
-    scene.fog = new THREE.FogExp2(0x141820, 0.0092);
+    scene.fog = new THREE.FogExp2(0x161a21, 0.0072);
 
     // sun — low dusk light
-    const sun = new THREE.DirectionalLight(0xff8a3c, 1.15);
+    const sun = new THREE.DirectionalLight(0xff9a52, 1.7);
     sun.position.set(-140, 90, 120);
     sun.castShadow = this.quality !== 'low';
     const sc = sun.shadow;
@@ -165,7 +160,7 @@ export class World {
     scene.add(sun.target);
     this.sun = sun;
 
-    const hemi = new THREE.HemisphereLight(0x5a7692, 0x1a1512, 0.3);
+    const hemi = new THREE.HemisphereLight(0x6f8fb0, 0x1d1814, 0.42);
     scene.add(hemi);
     this.hemi = hemi;
 
@@ -430,21 +425,19 @@ export class World {
     // ---- park ----
     if (this.park) {
       const p = this.park;
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 26; i++) {
         const x = rand(p.minX + 4, p.maxX - 4), z = rand(p.minZ + 4, p.maxZ - 4);
-        const th = rand(3.2, 5.8);
-        const trunk = new THREE.CylinderGeometry(0.16, 0.30, th, 6);
+        const th = rand(3.4, 6.2);
+        const trunk = new THREE.CylinderGeometry(0.22, 0.34, th, 6);
         trunk.translate(x, th / 2 + 0.14, z); push('trunk', trunk);
-        const nb = randInt(4, 7);
-        for (let c = 0; c < nb; c++) {
-          const bl = rand(1.0, 2.6);
-          const br = new THREE.CylinderGeometry(0.03, 0.09, bl, 4);
-          const ang = rand(0, Math.PI * 2), tilt = rand(0.5, 1.15);
-          br.rotateZ(tilt); br.rotateY(ang);
-          br.translate(x + Math.cos(ang) * bl * 0.28, th * rand(0.62, 0.98) + 0.14 + bl * 0.2, z + Math.sin(ang) * bl * 0.28);
-          push('trunk', br);
+        for (let c = 0; c < 3; c++) {
+          const r = rand(1.6, 2.6) - c * 0.35;
+          const cone = new THREE.SphereGeometry(r, 7, 5);
+          cone.scale(1, 0.8, 1);
+          cone.translate(x + rand(-0.4, 0.4), th + 0.9 + c * 1.15, z + rand(-0.4, 0.4));
+          push('foliage', cone);
         }
-        this.collider.add(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 0, th);
+        this.collider.add(x - 0.4, z - 0.4, x + 0.4, z + 0.4, 0, th);
       }
       for (let i = 0; i < 10; i++) {
         const x = rand(p.minX + 5, p.maxX - 5), z = rand(p.minZ + 5, p.maxZ - 5);
@@ -486,94 +479,6 @@ export class World {
         g.translate(x, 0.5, z); push('darkMetal', g);
       }
     }
-
-    // ---- road wear: patches and puddles ----
-    const patches = [], puddles = [];
-    for (let i = 0; i < 90; i++) {
-      const onX = rnd() < 0.5;
-      const line = -half + randInt(0, CITY.blocks) * CITY.pitch;
-      const along = rand(-half, half);
-      const x = onX ? along : line + rand(-CITY.street / 2 + 1, CITY.street / 2 - 1);
-      const z = onX ? line + rand(-CITY.street / 2 + 1, CITY.street / 2 - 1) : along;
-      const g = new THREE.PlaneGeometry(rand(1.6, 7), rand(1.6, 7));
-      g.rotateX(-Math.PI / 2); g.rotateY(rand(0, Math.PI)); g.translate(x, 0.006, z);
-      patches.push(g);
-    }
-    for (let i = 0; i < 26; i++) {
-      const onX = rnd() < 0.5;
-      const line = -half + randInt(0, CITY.blocks) * CITY.pitch;
-      const along = rand(-half, half);
-      const x = onX ? along : line + rand(-4, 4);
-      const z = onX ? line + rand(-4, 4) : along;
-      const g = new THREE.CircleGeometry(rand(0.9, 3.2), 10);
-      g.rotateX(-Math.PI / 2); g.scale(1, 1, rand(0.6, 1.4)); g.translate(x, 0.012, z);
-      puddles.push(g);
-    }
-    if (patches.length) { const m = new THREE.Mesh(mergeGeometries(patches, false), this.mats.patch); m.receiveShadow = true; this.root.add(m); }
-    if (puddles.length) { const m = new THREE.Mesh(mergeGeometries(puddles, false), this.mats.puddle); this.root.add(m); }
-
-    // ---- storefront awnings at street level ----
-    const awnings = [];
-    for (const bl of this.blocks) {
-      for (let k = 0; k < 3; k++) {
-        if (rnd() < 0.45) continue;
-        const side = randInt(0, 3);
-        const t = rand(0.15, 0.85);
-        let x, z, ry;
-        if (side === 0) { x = bl.minX + (bl.maxX - bl.minX) * t; z = bl.minZ - 0.4; ry = 0; }
-        else if (side === 1) { x = bl.minX + (bl.maxX - bl.minX) * t; z = bl.maxZ + 0.4; ry = Math.PI; }
-        else if (side === 2) { x = bl.minX - 0.4; z = bl.minZ + (bl.maxZ - bl.minZ) * t; ry = Math.PI / 2; }
-        else { x = bl.maxX + 0.4; z = bl.minZ + (bl.maxZ - bl.minZ) * t; ry = -Math.PI / 2; }
-        const g = new THREE.BoxGeometry(3.2, 0.16, 1.5);
-        g.rotateY(ry); g.translate(x, 3.0, z);
-        awnings.push(g);
-      }
-    }
-    if (awnings.length) { const m = new THREE.Mesh(mergeGeometries(awnings, false), this.mats.awning); m.castShadow = true; this.root.add(m); }
-
-    // ---- parked / wrecked cars along the curbs ----
-    const carBody = [], carGlass = [], carBurnt = [];
-    const addCar = (x, z, yaw, burnt) => {
-      const L = rand(4.0, 4.9), Wd = rand(1.75, 2.0), H = 0.72;
-      const b = new THREE.BoxGeometry(L, H, Wd); b.rotateY(yaw); b.translate(x, 0.55, z);
-      (burnt ? carBurnt : carBody).push(b);
-      const cab = new THREE.BoxGeometry(L * 0.52, 0.62, Wd * 0.9);
-      cab.rotateY(yaw); cab.translate(x, 1.18, z);
-      (burnt ? carBurnt : carGlass).push(cab);
-      for (const pair of [[-L * 0.33, -Wd * 0.48], [L * 0.33, -Wd * 0.48], [-L * 0.33, Wd * 0.48], [L * 0.33, Wd * 0.48]]) {
-        const ox = pair[0], oz = pair[1];
-        const wx = x + Math.cos(yaw) * ox - Math.sin(yaw) * oz;
-        const wz = z + Math.sin(yaw) * ox + Math.cos(yaw) * oz;
-        const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 8);
-        wg.rotateZ(Math.PI / 2); wg.rotateY(yaw); wg.translate(wx, 0.33, wz);
-        carBurnt.push(wg);
-      }
-      const cs = Math.cos(yaw), sn = Math.sin(yaw);
-      const hx = Math.abs(cs) * L / 2 + Math.abs(sn) * Wd / 2;
-      const hz = Math.abs(sn) * L / 2 + Math.abs(cs) * Wd / 2;
-      this.collider.add(x - hx, z - hz, x + hx, z + hz, 0, 1.5);
-    };
-    for (const bl of this.blocks) {
-      for (const side of [-1, 1]) {
-        for (let k = 0; k < 4; k++) {
-          if (rnd() < 0.45) continue;
-          const along = rand(bl.minZ + 6, bl.maxZ - 6);
-          const x = side < 0 ? bl.minX - 4.2 : bl.maxX + 4.2;
-          if (!this.nav.isFree(x, along)) continue;
-          addCar(x, along, Math.PI / 2 + rand(-0.08, 0.08), rnd() < 0.45);
-        }
-        for (let k = 0; k < 3; k++) {
-          if (rnd() < 0.5) continue;
-          const along = rand(bl.minX + 6, bl.maxX - 6);
-          const z = side < 0 ? bl.minZ - 4.2 : bl.maxZ + 4.2;
-          if (!this.nav.isFree(along, z)) continue;
-          addCar(along, z, rand(-0.08, 0.08), rnd() < 0.5);
-        }
-      }
-    }
-    if (carBody.length) { const m = new THREE.Mesh(mergeGeometries(carBody, false), this.mats.carPaint); m.castShadow = true; m.receiveShadow = true; this.root.add(m); }
-    if (carGlass.length) { const m = new THREE.Mesh(mergeGeometries(carGlass, false), this.mats.glassBroken); m.castShadow = true; this.root.add(m); }
-    if (carBurnt.length) { const m = new THREE.Mesh(mergeGeometries(carBurnt, false), this.mats.burnt); m.castShadow = true; m.receiveShadow = true; this.root.add(m); }
 
     // ---- burning barrels with fire + smoke ----
     const fireTex = glowTexture();
@@ -632,19 +537,6 @@ export class World {
     this.dust = new THREE.Points(g, m);
     this.root.add(this.dust);
 
-    // embers drifting up from the fires
-    const NE = this.quality === 'low' ? 90 : 260;
-    const epos = new Float32Array(NE * 3);
-    for (let i = 0; i < NE; i++) {
-      epos[i * 3] = rand(-CITY.half, CITY.half);
-      epos[i * 3 + 1] = rand(0.5, 26);
-      epos[i * 3 + 2] = rand(-CITY.half, CITY.half);
-    }
-    const eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.BufferAttribute(epos, 3));
-    this.embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xff9a3c, size: 0.12, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.root.add(this.embers);
-
     // distant smoke columns
     const smokeTex = smokeTexture();
     this.plumes = [];
@@ -687,15 +579,6 @@ export class World {
     }
     for (const p of this.plumes) {
       p.sp.position.x = p.base + Math.sin(time * 0.1 + p.s) * 6 + time * p.drift * 0.4;
-    }
-    if (this.embers) {
-      const ea = this.embers.geometry.attributes.position.array;
-      for (let i = 0; i < ea.length; i += 3) {
-        ea[i + 1] += dt * (0.8 + (i % 7) * 0.12);
-        ea[i] += Math.sin(time * 0.7 + i) * dt * 0.5;
-        if (ea[i + 1] > 30) ea[i + 1] = 0.4;
-      }
-      this.embers.geometry.attributes.position.needsUpdate = true;
     }
     if (this.dust) {
       const arr = this.dust.geometry.attributes.position.array;
