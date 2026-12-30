@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v24';
+export const BUILD = 'v25';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
@@ -759,6 +759,36 @@ if (location.search.includes('test=')) {
       return;
     }
     await ticks(3);
+    if (location.search.includes('handdump=1')) {
+      if (game.state !== 'playing') {
+        document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+        game.startRun();
+        await ticks(14);
+        game.weapons.select(new URLSearchParams(location.search).get('w') || 'akm');
+        await ticks(10);
+      }
+      const w = game.weapons, rg = w.rigs[w.state.current];
+      rg.pivot.updateMatrixWorld(true);
+      const W = innerWidth, H = innerHeight;
+      const proj = (v) => { const q = v.clone().project(w.vmCam); return [Math.round((q.x + 1) / 2 * W), Math.round((1 - q.y) / 2 * H)]; };
+      const b = rg.box;
+      const out = {
+        pivotPos: rg.pivot.position.toArray().map((n) => +n.toFixed(3)),
+        pivotRot: [rg.pivot.rotation.x, rg.pivot.rotation.y, rg.pivot.rotation.z].map((n) => +n.toFixed(3)),
+        pivotScale: +rg.pivot.scale.x.toFixed(2),
+        box: b ? { min: b.min.toArray().map((n) => +n.toFixed(3)), max: b.max.toArray().map((n) => +n.toFixed(3)) } : null,
+        boxPx: b ? { tl: proj(new THREE.Vector3(b.min.x, b.max.y, b.min.z)), br: proj(new THREE.Vector3(b.max.x, b.min.y, b.max.z)) } : null,
+        arms: rg.arms ? rg.arms.children.map((a) => {
+          const wp = new THREE.Vector3(); a.getWorldPosition(wp);
+          const lp = wp.clone(); rg.pivot.worldToLocal(lp);
+          return { local: lp.toArray().map((n) => +n.toFixed(3)), px: proj(wp) };
+        }) : null,
+        errs: DIAG.errors.slice(0, 4),
+      };
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (e) { }
+      document.title = 'HAND_READY';
+      return;
+    }
     if (location.search.includes('walkhold=1')) {
       // the hold while walking: same pose the player sees when moving
       if (game.state !== 'playing') {

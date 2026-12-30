@@ -233,21 +233,21 @@ export class Weapons {
       inner.add(palm);
       for (let i = 0; i < 4; i++) {
         const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.034, 3, 8), glove2);
-        f.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.004, -0.030);
+        f.position.set(side * 0.004, -0.004 + (i - 1.5) * 0.0135, -0.026);
         f.rotation.set(1.35, 0, 0);
         inner.add(f);
         const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.019, 3, 8), glove2);
-        tip.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.016, -0.044);
+        tip.position.set(side * 0.004 - 0.006 * side, -0.006 + (i - 1.5) * 0.0135, -0.042);
         tip.rotation.set(2.35, 0, 0);
         inner.add(tip);
       }
       const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0130, 0.042, 3, 8), glove2);
-      th.position.set(-0.024 * side, 0.004, -0.026);
-      th.rotation.set(1.15, 0.20 * side, 0.95 * side);
+      th.position.set(-0.020 * side, 0.016, -0.022);
+      th.rotation.set(0.35, 0.25 * side, 1.25 * side);
       inner.add(th);
       for (let i = 0; i < 4; i++) {
         const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0120, 8, 6), glove2);
-        kn.position.set(side * 0.004 + (i - 1.5) * 0.0135, 0.008, -0.018);
+        kn.position.set(side * 0.004, 0.006 + (i - 1.5) * 0.0135, -0.016);
         inner.add(kn);
       }
       // The elbow is given in the weapon's space. The arm group is rotated so its
@@ -295,31 +295,15 @@ export class Weapons {
       return any ? b : null;
     };
     const centre = (b) => b.getCenter(new THREE.Vector3());
-    const trigB = boxOf((n) => /trigger/i.test(n));
-    const frontB = boxOf((n) => /^front/i.test(n));
-    const gripPt = trigB ? centre(trigB).add(new THREE.Vector3(0.006, -0.030, 0.028)) : V(0.030, -0.020, 0.105);
-    const hgPt = frontB ? centre(frontB).add(new THREE.Vector3(0, -0.026, 0)) : V(-0.014, 0.004, -0.098);
-    // the barrel line, measured from the meshes: grip/front boxes give the
-    // direction the gun actually points in pivot space. The pose is then rotated
-    // so this line lands on the camera ray, instead of guessing an angle.
-    {
-      const allB = boxOf(() => true);
-      let dir = null;
-      if (allB && frontB) dir = centre(frontB).sub(allB.getCenter(new THREE.Vector3()));
-      else if (allB) {
-        const sz = allB.getSize(new THREE.Vector3());
-        dir = sz.z >= sz.x && sz.z >= sz.y ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(1, 0, 0);
-        if (frontB && centre(frontB).clone().sub(allB.getCenter(new THREE.Vector3())).dot(dir) < 0) dir.negate();
-      }
-      rig.barrelDir = (dir && dir.length() > 1e-4) ? dir.normalize() : new THREE.Vector3(0, 0, -1);
-      rig.aimOrigin = allB ? allB.getCenter(new THREE.Vector3()) : new THREE.Vector3();
-      // the model's own up: the grip hangs under the barrel, so centre-minus-grip
-      // points up in the gun's frame. Without this the roll was free and the gun
-      // lay on its side.
-      const upRaw = trigB && allB ? allB.getCenter(new THREE.Vector3()).sub(centre(trigB)) : new THREE.Vector3(0, 1, 0);
-      upRaw.sub(rig.barrelDir.clone().multiplyScalar(upRaw.dot(rig.barrelDir)));
-      rig.upDir = upRaw.lengthSq() > 1e-6 ? upRaw.normalize() : new THREE.Vector3(0, 1, 0);
-    }
+    const allB = rig.box || boxOf(() => true);
+    const modelC = allB ? allB.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+    const modelS = allB ? allB.getSize(new THREE.Vector3()) : new THREE.Vector3(0.06, 0.12, 0.6);
+    // Hands from the weapon's own bounds: the barrel runs toward -Z (the muzzle
+    // marker sits at min z), so the pistol grip is at the rear-bottom and the
+    // handguard is forward along the same centreline. Both hands sit on that
+    // centreline, which is what keeps them on the gun instead of floating beside it.
+    const gripPt = new THREE.Vector3(modelC.x + 0.006, (allB ? allB.min.y : -0.06) + modelS.y * 0.16, (allB ? allB.max.z : 0.3) - modelS.z * 0.42);
+    const hgPt = new THREE.Vector3(modelC.x, (allB ? allB.min.y : -0.06) + modelS.y * 0.40, (allB ? allB.min.z : -0.3) + modelS.z * 0.46);
     arm(gripPt, gripPt.clone().add(new THREE.Vector3(0.055, -0.150, 0.055)), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
     arm(hgPt, hgPt.clone().add(new THREE.Vector3(-0.045, -0.140, 0.060)), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
@@ -627,7 +611,7 @@ export class Weapons {
       pivot.add(base);
       pivot.visible = false;
       this.scene.add(pivot);
-      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D(), sight: (this.rigsSights && this.rigsSights[k]) || null, hideOnAds: (this.rigsSights && this.rigsSights[k] && this.rigsSights[k].hideOnAds) || null };
+      this.rigs[k] = { pivot, base, holder, root, size, box: shifted, def, muzzle: new THREE.Object3D(), sight: (this.rigsSights && this.rigsSights[k]) || null, hideOnAds: (this.rigsSights && this.rigsSights[k] && this.rigsSights[k].hideOnAds) || null };
       // muzzle marker at the front tip, in pivot space
       const mz = new THREE.Object3D();
       mz.position.set(0, (shifted.min.y + shifted.max.y) / 2, shifted.min.z - 0.015);
@@ -801,8 +785,8 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.074, -0.182, -0.57),
-      rot: new THREE.Euler(0.020, 0.105, -0.020),
+      pos: new THREE.Vector3(0.108, -0.205, -0.55),
+      rot: new THREE.Euler(0.010, 0.030, 0.000),
     };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
@@ -832,7 +816,7 @@ export class Weapons {
     // keep the gun inside the frame on tall phone screens (narrow aspect)
     {
       const halfW = Math.abs(hip.pos.z) * Math.tan((this.vmCam.fov * Math.PI / 180) / 2) * this.vmCam.aspect;
-      const maxX = Math.max(0.030, halfW - 0.095);
+      const maxX = Math.max(0.030, halfW - 0.042);
       if (hip.pos.x > maxX) hip.pos.x = maxX;
     }
     // reload dip
@@ -860,36 +844,16 @@ export class Weapons {
     // it back onto the aim ray at CONVERGE metres; the shot itself is always the
     // camera ray, so this is what makes barrel and rounds agree. Fade it out at
     // full aim so the sights stay true when looking down them.
-    // Rotate the measured barrel line onto the camera ray. Adding a yaw guess to
-    // a pose that was already canted left is what left the muzzle up and to the
-    // left of the crosshair; this works from the model's own barrel direction.
+    // The model is normalised at load so its barrel already lies along -Z, which
+    // is the camera's forward axis. So the pose is a plain rotation with zero
+    // roll: the weapon's up stays the camera's up and it can never lie on its
+    // side. A small inward yaw swings the muzzle onto the crosshair.
     const CONVERGE = 14;
-    const qBase = new THREE.Quaternion().setFromEuler(rot);
-    const bDir = (rig.barrelDir ? rig.barrelDir.clone() : new THREE.Vector3(0, 0, -1)).applyQuaternion(qBase).normalize();
-    const rayPt = new THREE.Vector3(0, 0, -CONVERGE).sub(pos).normalize();
-    const qFix = new THREE.Quaternion().setFromUnitVectors(bDir, rayPt);
-    const fixK = 1 - s.ads;
-    const qId = new THREE.Quaternion();
-    // align the measured barrel AND the measured up, so the gun cannot roll onto
-    // its side while the barrel is on the ray
-    const upBase = (rig.upDir ? rig.upDir.clone() : new THREE.Vector3(0, 1, 0)).applyQuaternion(qBase).normalize();
-    upBase.sub(bDir.clone().multiplyScalar(upBase.dot(bDir)));
-    let qAlign = qFix.clone();
-    if (upBase.lengthSq() > 1e-6) {
-      upBase.normalize();
-      const upAfter = upBase.clone().applyQuaternion(qFix);
-      const a = upAfter.clone().sub(rayPt.clone().multiplyScalar(upAfter.dot(rayPt)));
-      const bU = new THREE.Vector3(0, 1, 0).sub(rayPt.clone().multiplyScalar(rayPt.y));
-      if (a.lengthSq() > 1e-6 && bU.lengthSq() > 1e-6) {
-        a.normalize(); bU.normalize();
-        const ang = Math.atan2(a.clone().cross(bU).dot(rayPt), a.dot(bU));
-        qAlign.premultiply(new THREE.Quaternion().setFromAxisAngle(rayPt, ang));
-      }
-    }
-    const qBlend = qId.slerp(qAlign, fixK);
-    const qOut = qBlend.multiply(qBase);
+    rot.y += Math.atan2(pos.x, CONVERGE) * (1 - s.ads);
+    rot.x += Math.atan2(-pos.y, CONVERGE) * (1 - s.ads);
+    rot.z = 0;
     rig.pivot.position.copy(pos);
-    rig.pivot.quaternion.copy(qOut);
+    rig.pivot.rotation.copy(rot);
     if (rig.aimDebug) {
       rig.aimDebug.barrel = bDir.toArray().map(v => +v.toFixed(3));
       rig.aimDebug.ray = rayPt.toArray().map(v => +v.toFixed(3));
