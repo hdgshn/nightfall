@@ -91,8 +91,11 @@ export class Player {
 
     // rotate input into world space
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-    const wishX = (mx * cos - mz * sin) * speed;
-    const wishZ = (mx * sin + mz * cos) * speed;
+    // camera basis in three.js: forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw).
+    // The old mapping used the opposite handedness, which mirrored the whole move vector:
+    // correct at yaw 0 and 180, fully inverted at +-90 (forward went back and right went left).
+    const wishX = (mx * cos + mz * sin) * speed;
+    const wishZ = (-mx * sin + mz * cos) * speed;
 
     const accel = this.onGround ? 14 : 3.5;
     this.vel.x = damp(this.vel.x, wishX, accel, dt);
