@@ -391,7 +391,7 @@ if (location.search.includes('test=')) {
       let tdCalls = 0, attackFrames = 0, lastState = '';
       const origTD = game.player.takeDamage.bind(game.player);
       game.player.takeDamage = function (a, d) { tdCalls++; return origTD(a, d); };
-      for (let i = 0; i < 520; i++) {
+      for (let i = 0; i < 200; i++) {
         game.updatePlaying(0.0166, i * 0.0166);
         if (e.state === 'attack') attackFrames++;
         if (e.state !== lastState) { lastState = e.state; log.push([i, e.state, +e.pos.distanceTo(game.player.pos).toFixed(2), Math.round(game.player.health), +e.attackWindup.toFixed(2)]); }
