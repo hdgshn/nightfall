@@ -1,15 +1,15 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=12';
-import { Player } from './player.js?v=12';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=12';
-import { Enemies } from './enemies.js?v=12';
-import { Audio } from './audio.js?v=12';
-import { Vehicle } from './vehicle.js?v=12';
-import { UI } from './ui.js?v=12';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=12';
-import { Net, newRoomCode, newSecret } from './net.js?v=12';
-import { Remotes } from './remote.js?v=12';
+import { World, CITY } from './world.js?v=13';
+import { Player } from './player.js?v=13';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=13';
+import { Enemies } from './enemies.js?v=13';
+import { Audio } from './audio.js?v=13';
+import { Vehicle } from './vehicle.js?v=13';
+import { UI } from './ui.js?v=13';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=13';
+import { Net, newRoomCode, newSecret } from './net.js?v=13';
+import { Remotes } from './remote.js?v=13';
 
 class Game {
   constructor() {
@@ -362,6 +362,17 @@ class Game {
       String(p.name || '').replace(/[<>&"]/g, '') + (p.host ? ' \u00b7 HOST' : '') + '</span><i>' +
       (p.ready ? 'READY' : 'WAITING') + '</i></div>').join('');
   }
+  _lobRoomLines(code, secret) {
+    const show = document.getElementById('lob-show');
+    if (!show) return;
+    const link = location.origin + location.pathname + '?r=' + code + '&s=' + secret;
+    show.classList.remove('hidden');
+    show.innerHTML =
+      '<div><span class="lk">ROOM CODE</span><span class="lv code">' + code + '</span></div>' +
+      '<div><span class="lk">JOIN CODE</span><span class="lv">' + code + '-' + secret + '</span></div>' +
+      '<div><span class="lk">INVITE LINK</span><span class="lv">' + link + '</span></div>';
+  }
+
   _lobbyChatLine(who, text) {
     const el = document.getElementById('lob-chat');
     if (!el) return;
@@ -439,17 +450,9 @@ class Game {
     try { localStorage.setItem('nightfall.name', name); } catch (e) { }
     const code = newRoomCode();
     const secret = newSecret();
-    const show = document.getElementById('lob-show');
-    if (show) {
-      show.classList.remove('hidden');
-      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">JOINING - SHARE THIS CODE NOW</span>';
-    }
+    this._lobRoomLines(code, secret);
     await this._joinNet(code, secret, name, true);
-    if (show) {
-      show.classList.remove('hidden');
-      show.innerHTML = 'ROOM CODE <b>' + code + '</b><br><span style="font:600 11px system-ui;color:#9fb0c2">JOIN CODE <b>' + code + '-' + secret + '</b></span><br>' +
-        '<span style="font:600 11px system-ui;color:#9fb0c2">' + location.origin + location.pathname + '?r=' + code + '&amp;s=' + secret + '</span>';
-    }
+    this._lobRoomLines(code, secret);
   }
   async joinRoom() {
     const n = document.getElementById('lob-name');
@@ -704,6 +707,17 @@ if (location.search.includes('test=')) {
   const frame = () => new Promise((r) => { game.loop(); setTimeout(r, 0); });
   const ticks = async (n) => { for (let i = 0; i < n; i++) await frame(); };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  if (new URLSearchParams(location.search).has('lob')) {
+    // capture aid: open the lobby with a filled room block, no clicking needed
+    document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+    game.ui.show('lobby');
+    game._lobRoomLines('8VCW', 'gvda4kw6');
+    const st = document.getElementById('lob-status');
+    if (st) st.textContent = 'ROOM 8VCW READY';
+    const nm = document.getElementById('lob-name');
+    if (nm) nm.value = 'FADY';
+    return;
+  }
   (async () => {
     while (game.state === 'boot') await wait(150);
     await ticks(3);
