@@ -20,6 +20,7 @@ export class UI {
     this.settings = this._loadSettings();
     if (window.NFI18N) window.NFI18N.setLang(window.NFI18N.detect());
     this._bindMenu();
+    this._bindPauseTap();
     this._bindSettings();
     this._bindTouch();
     this._bindLayout();
@@ -67,6 +68,34 @@ export class UI {
   }
 
   // ---------- menu ----------
+  // A tap on the in-match pause button must work even when the click event is
+  // swallowed: a HUD layer on top, a preventDefault from a drag handler, or a
+  // handler bound before the button existed. Capture the pointer on the way up
+  // and, if the release lands inside the button, pause directly.
+  _bindPauseTap() {
+    const hit = (e) => {
+      const b = document.getElementById('pause-btn');
+      if (!b) return false;
+      if (document.body.classList.contains('laying-out')) return false;
+      const r = b.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    };
+    const fire = (e) => {
+      if (!hit(e)) return;
+      const g = this.game;
+      if (!g || g.state !== 'playing') return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { g.pause(); } catch (err) { }
+    };
+    document.addEventListener('pointerup', fire, true);
+    document.addEventListener('touchend', (e) => {
+      const t = e.changedTouches && e.changedTouches[0];
+      if (t) fire(t);
+    }, true);
+  }
+
   _bindMenu() {
     document.querySelectorAll('[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {

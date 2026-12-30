@@ -363,3 +363,10 @@ html[lang="ar"] .mbtn .mb-t{font-family:'Segoe UI','Noto Naskh Arabic','Geeza Pr
 .lob-chat b{color:#ff8a1f}
 
 .lob-list:empty,.lob-chat:empty{display:none}
+
+#settings .set-wrap,#arsenal .ar-wrap{padding-inline:16px;padding-block-start:max(16px,calc(env(safe-area-inset-top,0px) + 12px))}
+.ar-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
+.ar-head .brand{min-width:0}
+.ar-head .xbtn{flex:0 0 auto}
+
+#pause-btn{z-index:70;pointer-events:auto}
