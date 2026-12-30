@@ -284,15 +284,26 @@ export class Weapons {
       kneePad.position.copy(knee);
       kneePad.scale.set(1.05, 0.8, 1.05);
       g.add(kneePad);
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.17, 0.14), boot);
-      shaft.position.set(0.150 * sgn, 0.105, -0.330);
-      g.add(shaft);
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.080, 0.29), boot);
-      foot.position.set(0.150 * sgn, 0.055, -0.400);
-      g.add(foot);
-      const sl = new THREE.Mesh(new THREE.BoxGeometry(0.114, 0.030, 0.30), sole);
-      sl.position.set(0.150 * sgn, 0.015, -0.400);
-      g.add(sl);
+      // boot: ankle collar the trouser tucks into, shaft narrowing down to the
+      // instep, then a foot that is longer forward than it is wide, toe box, sole
+      const bt = new THREE.Group();
+      bt.position.set(0.150 * sgn, 0, -0.330);
+      bt.rotation.y = -0.13 * sgn;                       // toes splay outward
+      const add = (geo, mat, x, y, z, rx) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(x, y, z);
+        if (rx) m.rotation.x = rx;
+        bt.add(m);
+        return m;
+      };
+      add(new THREE.BoxGeometry(0.082, 0.064, 0.104), boot, 0, 0.262, -0.004);
+      add(new THREE.BoxGeometry(0.090, 0.100, 0.118), boot, 0, 0.186, -0.014);
+      add(new THREE.BoxGeometry(0.096, 0.080, 0.136), boot, 0, 0.104, -0.026);
+      add(new THREE.BoxGeometry(0.100, 0.062, 0.235), boot, 0, 0.050, -0.120);
+      add(new THREE.BoxGeometry(0.090, 0.050, 0.062), boot, 0, 0.042, -0.256, -0.12);
+      add(new THREE.BoxGeometry(0.106, 0.026, 0.268), sole, 0, 0.015, -0.122);
+      add(new THREE.BoxGeometry(0.100, 0.042, 0.086), sole, 0, 0.028, 0.014);
+      g.add(bt);
     }
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     // the world scene, not the view-model scene the weapon lives in
@@ -435,7 +446,7 @@ export class Weapons {
         const zNotch = zF + 0.66 * L;   // rear of the receiver
         const zPost = zF + 0.20 * L;    // gas block / front sight base
         const yN = topAt(zNotch, L * 0.035), yP = topAt(zPost, L * 0.035);
-        const yS = Math.max(yN, yP) + 0.012;   // sight line 12 mm over the receiver top, AK-style
+        const yS = Math.max(yN, yP) + 0.016;   // sight line 16 mm over the receiver top, AK-style
         const steel = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.86, roughness: 0.34, emissive: 0x0d0e10, emissiveIntensity: 1 });
         const blk = (w, h, d, x, y, z) => {
           const m = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h, 0.0035), d), steel);
@@ -447,14 +458,31 @@ export class Weapons {
         // rear notch: floor plate plus two ears with a gap the front post sits in
         blk(0.012, 0.003, 0.010, 0, yN + 0.0015, zNotch);
         const earH = Math.max(0.007, yS - yN);
-        blk(0.0018, earH, 0.008, 0.0045, yN + earH * 0.5, zNotch);
-        blk(0.0018, earH, 0.008, -0.0045, yN + earH * 0.5, zNotch);
+        blk(0.0016, earH, 0.008, 0.0042, yN + earH * 0.5, zNotch);
+        blk(0.0016, earH, 0.008, -0.0042, yN + earH * 0.5, zNotch);
         // front post on a small base, its tip level with the notch shoulders
         const postH = Math.max(0.010, yS - yP);
         blk(0.008, 0.004, 0.009, 0, yP + 0.002, zPost);
-        blk(0.0022, postH, 0.005, 0, yP + postH * 0.5, zPost);
+        blk(0.0020, postH, 0.005, 0, yP + postH * 0.5, zPost);
+        // the butt stock sits between the notch and the eye once the eye moves
+        // back; hide it at full aim so the sight picture is the sights, not the stock
+        const hideOnAds = [];
+        root.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+          const pa = o.geometry.attributes.position;
+          o.updateMatrixWorld(true);
+          const mm = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+          let zmin = 1e9, zmax = -1e9;
+          for (let i = 0; i < pa.count; i += Math.max(1, Math.floor(pa.count / 400))) {
+            vv.fromBufferAttribute(pa, i).applyMatrix4(mm);
+            if (vv.z < zmin) zmin = vv.z;
+            if (vv.z > zmax) zmax = vv.z;
+          }
+          if ((zmin + zmax) / 2 > zNotch + 0.06) hideOnAds.push(o);
+        });
         this.rigsSights = this.rigsSights || {};
         this.rigsSights[k] = {
+          hideOnAds,
           x: base.position.x, y: base.position.y + yS,
           zNotch, zPost, yS, yN, yP, zF, zB, L,
         };
@@ -463,7 +491,7 @@ export class Weapons {
       pivot.add(base);
       pivot.visible = false;
       this.scene.add(pivot);
-      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D(), sight: (this.rigsSights && this.rigsSights[k]) || null };
+      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D(), sight: (this.rigsSights && this.rigsSights[k]) || null, hideOnAds: (this.rigsSights && this.rigsSights[k] && this.rigsSights[k].hideOnAds) || null };
       // muzzle marker at the front tip, in pivot space
       const mz = new THREE.Object3D();
       mz.position.set(0, (shifted.min.y + shifted.max.y) / 2, shifted.min.z - 0.015);
@@ -653,11 +681,14 @@ export class Weapons {
       hip.pos.set(0.185, -0.152, -0.52);
       ads.pos.set(0.006, 0.012, -0.58);
     }
-    // aim pose anchored to the modelled iron sights: the notch sits EYE metres
-    // in front of the camera and the post lines up behind it on the axis
+    // aim pose anchored to the modelled iron sights. The view model shrinks to
+    // 0.6 at full aim and the eye sits EYE metres behind the notch, so the rear
+    // of the gun falls behind the view-model near plane instead of filling the
+    // frame as a plank.
+    const aimK = 1 - 0.4 * s.ads;
     if (rig.sight && !def.scope) {
-      const EYE = 0.185;
-      ads.pos.set(-rig.sight.x, -rig.sight.y, -EYE - rig.sight.zNotch);
+      const EYE = 0.250;
+      ads.pos.set(-aimK * rig.sight.x, -aimK * rig.sight.y, -EYE - aimK * rig.sight.zNotch);
       ads.rot.set(0, 0, 0);
     }
     // keep the gun inside the frame on tall phone screens (narrow aspect)
@@ -675,15 +706,32 @@ export class Weapons {
       lerp(hip.rot.z, ads.rot.z, s.ads) + reloadK * 0.5,
     );
     pos.y -= reloadK * 0.13;
-    // looking steeply down: drop the rifle out of the way so the legs read
+    // looking steeply down: swing the rifle and arms out to the lower right so
+    // the legs and boots are what fills the frame
     const lookDownK = clamp((-this.player.pitch - 0.80) / 0.55, 0, 1);
-    pos.y -= lookDownK * 0.16;
-    pos.z += lookDownK * 0.06;
-    rot.x += lookDownK * 0.45;
+    pos.x += lookDownK * 0.26;
+    pos.y -= lookDownK * 0.34;
+    pos.z += lookDownK * 0.10;
+    rot.x += lookDownK * 0.55;
+    rot.z -= lookDownK * 0.55;
+    rot.y -= lookDownK * 0.20;
     pos.x += bobX; pos.y += bobY;
     pos.z += s.kick * 0.9;
     rig.pivot.position.copy(pos);
     rig.pivot.rotation.copy(rot);
+    rig.pivot.scale.setScalar(aimK);
+    // view-model near plane: at full aim everything closer than ~24 cm is clipped
+    // away, which removes the rear of the receiver from the sight picture
+    const nearWant = lerp(0.012, 0.235, s.ads);
+    if (Math.abs(this.vmCam.near - nearWant) > 0.0005) {
+      this.vmCam.near = nearWant;
+      this.vmCam.updateProjectionMatrix();
+    }
+    // ADS: the butt stock drops out of the sight picture (it is behind the eye)
+    if (rig.hideOnAds) {
+      const hide = s.ads > 0.55;
+      for (const m of rig.hideOnAds) if (m.visible === hide) m.visible = !hide;
+    }
     // ADS: pull the arms in tight so only hands and a short forearm show
     if (rig.arms) {
       const k = 1 - 0.52 * s.ads;
