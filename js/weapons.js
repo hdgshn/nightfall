@@ -208,7 +208,8 @@ export class Weapons {
       base.add(holder);
       base.updateMatrixWorld(true);
       const hb = new THREE.Box3().setFromObject(holder);
-      base.position.set(-(hb.min.x + hb.max.x) / 2, -(hb.min.y + hb.max.y) / 2, -hb.max.z);
+      // centre on the pivot in x/y; leave z alone so the model stays in front of the near plane
+      base.position.set(-(hb.min.x + hb.max.x) / 2, -(hb.min.y + hb.max.y) / 2, 0);
       base.updateMatrixWorld(true);
       const shifted = new THREE.Box3().setFromObject(holder);
       // material pass: make it read as steel + wood + polymer
@@ -405,20 +406,20 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.175, -0.135, -0.30),
-      rot: new THREE.Euler(0.012, -0.045, 0.015),
+      pos: new THREE.Vector3(0.185, -0.150, -0.52),
+      rot: new THREE.Euler(0.030, -0.070, 0.020),
     };
     const ads = {
-      pos: new THREE.Vector3(0.0, -0.062, -0.26),
+      pos: new THREE.Vector3(0.0, -0.078, -0.46),
       rot: new THREE.Euler(0.0, 0.0, 0.0),
     };
     if (def.id === 'sniper') {
-      hip.pos.set(0.175, -0.14, -0.31);
-      ads.pos.set(0.0, -0.068, -0.27);
+      hip.pos.set(0.185, -0.155, -0.53);
+      ads.pos.set(0.0, -0.082, -0.47);
     }
     if (def.id === 'shotgun') {
-      hip.pos.set(0.175, -0.138, -0.30);
-      ads.pos.set(0.0, -0.064, -0.26);
+      hip.pos.set(0.185, -0.152, -0.52);
+      ads.pos.set(0.0, -0.080, -0.46);
     }
     // reload dip
     const reloadK = s.reloading ? Math.sin(clamp(s.reloadT / s.reloadDur, 0, 1) * Math.PI) : 0;
