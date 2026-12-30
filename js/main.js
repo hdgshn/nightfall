@@ -1,15 +1,15 @@
 // NIGHTFALL — bootstrap and game loop
 import * as THREE from 'three';
-import { World, CITY } from './world.js?v=6';
-import { Player } from './player.js?v=6';
-import { Weapons, Effects, WEAPONS } from './weapons.js?v=6';
-import { Enemies } from './enemies.js?v=6';
-import { Audio } from './audio.js?v=6';
-import { Vehicle } from './vehicle.js?v=6';
-import { UI } from './ui.js?v=6';
-import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=6';
-import { Net, newRoomCode, newSecret } from './net.js?v=6';
-import { Remotes } from './remote.js?v=6';
+import { World, CITY } from './world.js?v=7';
+import { Player } from './player.js?v=7';
+import { Weapons, Effects, WEAPONS } from './weapons.js?v=7';
+import { Enemies } from './enemies.js?v=7';
+import { Audio } from './audio.js?v=7';
+import { Vehicle } from './vehicle.js?v=7';
+import { UI } from './ui.js?v=7';
+import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=7';
+import { Net, newRoomCode, newSecret } from './net.js?v=7';
+import { Remotes } from './remote.js?v=7';
 
 class Game {
   constructor() {
@@ -42,6 +42,7 @@ class Game {
     this.harnessAuto = _tq.get('auto');
     this.harnessName = _tq.get('name') || 'PLAYER';
     this.harnessSecret = _tq.get('secret') || '';
+    this.harnessRaf = _tq.has('raf');
     this.net = new Net();
     this.remotes = null;
     this.online = null;
@@ -254,7 +255,7 @@ class Game {
 
   // ---------------- loop ----------------
   loop() {
-    if (!this.testMode) requestAnimationFrame(() => this.loop());
+    if (!this.testMode || this.harnessRaf) requestAnimationFrame(() => this.loop());
     const dt = this.testMode ? 0.0166 : Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
