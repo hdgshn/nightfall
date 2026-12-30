@@ -269,3 +269,18 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .qconfirm .qc-row .mbtn{flex:1 1 130px;min-width:0}
 .pause-card.confirming .pmain{display:none}
 .pause-card.confirming .qconfirm{display:flex}
+
+/* ---------- layout editor ---------- */
+#layout{z-index:22;pointer-events:none;justify-content:flex-start;align-items:stretch;background:transparent}
+.lay-top{pointer-events:auto;display:flex;flex-direction:column;gap:8px;width:100%;
+  background:linear-gradient(180deg,rgba(3,5,8,.94),rgba(3,5,8,.78) 70%,rgba(3,5,8,0));
+  padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 14px calc(14px + env(safe-area-inset-left))}
+.lay-hint{font-size:clamp(11px,3vw,13px);letter-spacing:.06em;color:#b9c4d1;line-height:1.35}
+.lay-actions{display:flex;gap:8px;flex-wrap:wrap}
+.lay-actions .mbtn{flex:1 1 120px;min-width:0}
+body.laying-out #hud .hud-tl,body.laying-out #hud .hud-tr,body.laying-out #hud #minimap,body.laying-out #hud .hud-br{display:none}
+body.laying-out #touch{pointer-events:none}
+body.laying-out #look-zone,body.laying-out #stick-zone{pointer-events:none}
+body.laying-out .tbtn,body.laying-out #stick-base,body.laying-out .pause-btn{pointer-events:auto;cursor:grab;
+  outline:2px dashed rgba(255,106,26,.8);outline-offset:3px;touch-action:none}
+body.laying-out .tbtn.dragging,body.laying-out #stick-base.dragging{outline-style:solid;cursor:grabbing;z-index:40}

@@ -134,7 +134,7 @@
 
 <!-- ============ HUD ============ -->
 <div id="hud" class="hidden">
-  <button id="pause-btn" class="pause-btn" data-act="pause" aria-label="Pause"><span></span><span></span></button>
+  <button id="pause-btn" class="pause-btn" data-act="pause" data-drag="pause" aria-label="Pause"><span></span><span></span></button>
   <div class="hud-tl">
     <div class="hp-wrap">
       <div class="hp-label">HEALTH</div>
@@ -173,6 +173,7 @@
     <div class="pmain">
       <button class="mbtn primary" data-act="resume"><span class="mb-t">RESUME</span><span class="mb-s">Back to the fight</span></button>
       <button class="mbtn" data-act="settings"><span class="mb-t">SETTINGS</span><span class="mb-s">Graphics, audio, controls</span></button>
+      <button class="mbtn" data-act="layout"><span class="mb-t">LAYOUT</span><span class="mb-s">Move the on-screen controls</span></button>
       <button class="mbtn ghost" data-act="askquit"><span class="mb-t">MAIN MENU</span><span class="mb-s">Leave this run</span></button>
     </div>
     <div class="qconfirm">
@@ -181,6 +182,17 @@
         <button class="mbtn primary" data-act="resume"><span class="mb-t">KEEP PLAYING</span></button>
         <button class="mbtn ghost" data-act="quit"><span class="mb-t">QUIT RUN</span></button>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="layout" class="screen hidden">
+  <div class="lay-top">
+    <div class="brand small">LAYOUT</div>
+    <div class="lay-hint">Drag any control. Nothing may overlap or leave the screen.</div>
+    <div class="lay-actions">
+      <button class="mbtn" data-act="layreset"><span class="mb-t">RESET</span></button>
+      <button class="mbtn primary" data-act="laydone"><span class="mb-t">DONE</span></button>
     </div>
   </div>
 </div>
@@ -200,15 +212,15 @@
 
 <!-- ============ TOUCH CONTROLS ============ -->
 <div id="touch" class="hidden">
-  <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div></div>
+  <div id="stick-zone"><div id="stick-base" data-drag="stick"><div id="stick-knob"></div></div></div>
   <div id="look-zone"></div>
-  <button class="tbtn fire" id="t-fire">FIRE</button>
-  <button class="tbtn aim" id="t-aim">AIM</button>
-  <button class="tbtn" id="t-reload">RELOAD</button>
-  <button class="tbtn small" id="t-jump">JUMP</button>
-  <button class="tbtn small" id="t-crouch">CROUCH</button>
-  <button class="tbtn small" id="t-swap">SWAP</button>
-  <button class="tbtn small" id="t-sprint">RUN</button>
+  <button class="tbtn fire" id="t-fire" data-drag="fire">FIRE</button>
+  <button class="tbtn aim" id="t-aim" data-drag="aim">AIM</button>
+  <button class="tbtn" id="t-reload" data-drag="reload">RELOAD</button>
+  <button class="tbtn small" id="t-jump" data-drag="jump">JUMP</button>
+  <button class="tbtn small" id="t-crouch" data-drag="crouch">CROUCH</button>
+  <button class="tbtn small" id="t-swap" data-drag="swap">SWAP</button>
+  <button class="tbtn small" id="t-sprint" data-drag="sprint">RUN</button>
 </div>
 
 <div id="rotate-hint" class="hidden">Rotate your phone to landscape</div>

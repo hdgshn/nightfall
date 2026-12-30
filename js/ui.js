@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 export class UI {
   constructor(game) {
     this.game = game;
-    this.screens = ['loading', 'menu', 'arsenal', 'settings', 'credits', 'pause', 'dead'];
+    this.screens = ['loading', 'menu', 'arsenal', 'settings', 'credits', 'pause', 'dead', 'layout'];
     this.el = {};
     for (const s of this.screens) this.el[s] = $(s);
     this.hud = $('hud');
@@ -21,6 +21,7 @@ export class UI {
     this._bindMenu();
     this._bindSettings();
     this._bindTouch();
+    this._bindLayout();
     this._bindDesktop();
     this.buildArsenal();
     this.minimap = $('minimap');
@@ -72,6 +73,9 @@ export class UI {
           case 'resume': this.game.resume(); break;
           case 'quit': this.game.quitToMenu(); break;
           case 'pause': this.game.pause(); break;
+          case 'layout': this.openLayout(); break;
+          case 'laydone': this.show('pause'); break;
+          case 'layreset': this.resetLayout(); break;
           case 'askquit': {
             const pc = document.querySelector('.pause-card');
             if (pc) pc.classList.toggle('confirming');
@@ -86,10 +90,16 @@ export class UI {
   show(id) {
     for (const s of this.screens) if (this.el[s]) this.el[s].classList.toggle('hidden', s !== id);
     if (id !== 'loading') this.current = id;
-    if (id) {
+    document.body.classList.toggle('laying-out', id === 'layout');
+    if (id && id !== 'layout') {
       // any screen (menu, pause, settings, dead...) owns the view: no HUD, no touch controls behind it
       this.hud.classList.add('hidden');
       this.touch.classList.add('hidden');
+    }
+    if (id === 'layout') {
+      // the layout editor edits the real controls, so they stay on screen
+      this.hud.classList.remove('hidden');
+      this.touch.classList.remove('hidden');
     }
     if (id !== 'pause') {
       const pc = document.querySelector('.pause-card');
@@ -312,6 +322,96 @@ export class UI {
     kf.appendChild(d);
     setTimeout(() => d.remove(), 3400);
     while (kf.children.length > 4) kf.firstChild.remove();
+  }
+
+  // ---------- layout editor ----------
+  _loadLayout() {
+    try { return JSON.parse(localStorage.getItem('nightfall.layout') || '{}'); } catch (e) { return {}; }
+  }
+  saveLayout() {
+    try { localStorage.setItem('nightfall.layout', JSON.stringify(this.layout)); } catch (e) { }
+  }
+  applyLayout() {
+    const lay = this.layout || (this.layout = this._loadLayout());
+    for (const el of document.querySelectorAll('[data-drag]')) {
+      const p = lay[el.dataset.drag];
+      if (p) {
+        el.style.left = p.x + '%'; el.style.top = p.y + '%';
+        el.style.right = 'auto'; el.style.bottom = 'auto';
+        el.style.transform = 'translate(-50%,-50%)';
+      } else {
+        el.style.left = ''; el.style.top = ''; el.style.right = ''; el.style.bottom = '';
+        el.style.transform = '';
+      }
+    }
+  }
+  openLayout() {
+    this.prevScreen = 'pause';
+    this.show('layout');
+    this.toast('DRAG THE CONTROLS', 1400);
+  }
+  resetLayout() {
+    this.layout = {};
+    this.saveLayout();
+    this.applyLayout();
+    this.toast('LAYOUT RESET');
+  }
+  _bindLayout() {
+    this.layout = this._loadLayout();
+    this.applyLayout();
+    addEventListener('resize', () => this.applyLayout());
+    let drag = null;
+    const start = (e) => {
+      if (!document.body.classList.contains('laying-out')) return;
+      const el = e.currentTarget;
+      const r = el.getBoundingClientRect();
+      drag = {
+        el, key: el.dataset.drag,
+        dx: e.clientX - (r.left + r.width / 2), dy: e.clientY - (r.top + r.height / 2),
+        w: r.width, h: r.height,
+        prev: { left: el.style.left, top: el.style.top, right: el.style.right, bottom: el.style.bottom, transform: el.style.transform },
+      };
+      el.classList.add('dragging');
+      try { el.setPointerCapture(e.pointerId); } catch (err) { }
+      e.preventDefault();
+    };
+    const move = (e) => {
+      if (!drag) return;
+      const cx = clamp(e.clientX - drag.dx, drag.w / 2 + 4, innerWidth - drag.w / 2 - 4);
+      const cy = clamp(e.clientY - drag.dy, drag.h / 2 + 4, innerHeight - drag.h / 2 - 4);
+      drag.el.style.left = cx + 'px'; drag.el.style.top = cy + 'px';
+      drag.el.style.right = 'auto'; drag.el.style.bottom = 'auto';
+      drag.el.style.transform = 'translate(-50%,-50%)';
+    };
+    const end = () => {
+      if (!drag) return;
+      const { el, key, prev } = drag;
+      el.classList.remove('dragging');
+      const r = el.getBoundingClientRect();
+      const others = Array.from(document.querySelectorAll('[data-drag]')).filter((o) => o !== el);
+      const clash = others.find((o) => {
+        const b = o.getBoundingClientRect();
+        return r.left < b.right + 4 && r.right > b.left - 4 && r.top < b.bottom + 4 && r.bottom > b.top - 4;
+      });
+      if (clash) {
+        el.style.left = prev.left; el.style.top = prev.top;
+        el.style.right = prev.right; el.style.bottom = prev.bottom;
+        el.style.transform = prev.transform;
+        this.toast('CONTROLS CANNOT OVERLAP');
+      } else {
+        this.layout[key] = {
+          x: +(((r.left + r.width / 2) / innerWidth) * 100).toFixed(3),
+          y: +(((r.top + r.height / 2) / innerHeight) * 100).toFixed(3),
+        };
+        this.saveLayout();
+        this.applyLayout();
+      }
+      drag = null;
+    };
+    for (const el of document.querySelectorAll('[data-drag]')) el.addEventListener('pointerdown', start);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
   }
 
   toast(msg, ms = 1800) {
