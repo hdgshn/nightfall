@@ -166,18 +166,37 @@ export class Enemies {
     e.current = a;
   }
 
+  pickType() {
+    const roll = Math.random();
+    return roll < 0.16 ? 'brute' : roll < 0.34 ? 'skeleton' : roll < 0.62 ? 'runner' : 'walker';
+  }
+
   spawnWave(count, centerX = 0, centerZ = 0, radius = 70) {
     let spawned = 0, guard = 0;
-    while (spawned < count && guard++ < count * 40) {
+    const nav = this.world.nav;
+    // the ring shrinks when the requested radius falls outside the nav grid or inside
+    // buildings, which is what made waves come back empty at radius 95
+    let r0 = radius;
+    while (spawned < count && guard++ < count * 60) {
+      if (guard % (count * 15 + 1) === 0) r0 = Math.max(34, r0 * 0.72);
       const ang = rand(0, Math.PI * 2);
-      const r = rand(radius * 0.55, radius);
+      const r = rand(r0 * 0.55, r0);
       const x = centerX + Math.cos(ang) * r, z = centerZ + Math.sin(ang) * r;
-      if (!this.world.nav.isFree(x, z)) continue;
+      if (!nav.isFree(x, z)) continue;
       const d = Math.hypot(x - this.player.pos.x, z - this.player.pos.z);
       if (d < 26) continue;
-      const roll = Math.random();
-      const type = roll < 0.16 ? 'brute' : roll < 0.34 ? 'skeleton' : roll < 0.62 ? 'runner' : 'walker';
-      this.spawn(type, x, z);
+      this.spawn(this.pickType(), x, z);
+      spawned++;
+    }
+    // last resort: any free cell in the grid, so a wave always fills
+    let guard2 = 0;
+    while (spawned < count && guard2++ < 600) {
+      const i = Math.floor(Math.random() * nav.w * nav.h);
+      if (nav.blocked[i]) continue;
+      const [cx, cz] = nav.cellCenter(i);
+      const d = Math.hypot(cx - this.player.pos.x, cz - this.player.pos.z);
+      if (d < 26 || d > 150) continue;
+      this.spawn(this.pickType(), cx, cz);
       spawned++;
     }
     return spawned;
