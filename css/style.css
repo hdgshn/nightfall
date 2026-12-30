@@ -126,8 +126,8 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .wave-box{display:flex;align-items:baseline;gap:8px;background:rgba(0,0,0,.45);border:1px solid var(--line);padding:4px 12px}
 .wave-box span{font-size:10px;letter-spacing:.3em;color:#93a1b0}
 .wave-box b{font-family:var(--disp);font-size:20px;color:var(--acc)}
-#minimap{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));
-  width:clamp(96px,13vw,150px);height:clamp(96px,13vw,150px);border:1px solid rgba(255,255,255,.2);
+#minimap{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(74px + env(safe-area-inset-top));
+  width:clamp(88px,10vw,124px);height:clamp(88px,10vw,124px);border:1px solid rgba(255,255,255,.2);
   background:rgba(4,7,11,.62);border-radius:2px;box-shadow:0 0 24px rgba(0,0,0,.6)}
 .hud-br{position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));
   text-align:right;display:flex;flex-direction:column;align-items:flex-end}

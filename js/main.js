@@ -367,6 +367,11 @@ if (location.search.includes('test=')) {
     await ticks(6);
     game.ui.input.fire = true; await ticks(3); game.ui.input.fire = false;
     await ticks(10);
+    if (location.search.includes('nofog')) {
+      game.scene.fog = null;
+      game.scene.background = new THREE.Color(0x556677);
+      await ticks(4);
+    }
     const info = game.renderer.info;
     const out = {
       state: game.state, wave: game.wave, kills: game.kills,
@@ -378,6 +383,7 @@ if (location.search.includes('test=')) {
       tex: info.memory.textures, geo: info.memory.geometries,
       errors: DIAG.errors.slice(0, 10),
       enemyY: game.enemies.list.slice(0, 3).map((e) => [e.type, e.root.scale.x.toFixed(3), e.pos.y.toFixed(2), e.root.position.y.toFixed(2)]),
+      sceneKids: game.scene.children.length, worldKids: game.world.root.children.length, bg: !!game.scene.background, env: !!game.scene.environment, camPos: game.camera.position.toArray().map(v=>+v.toFixed(1)),
       rigY: game.weapons.rig ? [game.weapons.rig.pivot.position.toArray().map((v) => v.toFixed(2)), game.weapons.rig.pivot.visible] : null,
     };
     const pre = document.createElement('pre');

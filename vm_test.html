@@ -1,0 +1,49 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#0b0d10}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/jsm/"}}</script></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const W = 1200, H = 500;
+const r = new THREE.WebGLRenderer({ antialias: true });
+r.setSize(W, H); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(r.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14181d);
+const cam = new THREE.PerspectiveCamera(55, W / H, 0.01, 20);
+cam.position.set(0, 0, 0); cam.lookAt(0, 0, -1);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 2.0));
+const d1 = new THREE.DirectionalLight(0xffe0c0, 2.0); d1.position.set(1, 2, 1); scene.add(d1);
+const loader = new GLTFLoader();
+const out = [];
+const rots = [0, Math.PI / 2, -Math.PI / 2, Math.PI];
+(async () => {
+  const files = ['assets/models/akm.glb','assets/models/sniper.glb','assets/models/shotgun.glb'];
+  let i = 0;
+  for (const f of files) {
+  const g = await loader.loadAsync(f);
+  for (let k = 0; k < 2; k++) {
+    const rots2 = [0, -Math.PI/2];
+    const root = g.scene.clone(true);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3(); box.getSize(size);
+    const center = new THREE.Vector3(); box.getCenter(center);
+    root.position.sub(center);
+    const holder = new THREE.Group();
+    holder.add(root);
+    holder.rotation.y = rots2[k];
+    const longest = Math.max(size.x, size.y, size.z);
+    const s = 0.60 / longest;
+    holder.scale.setScalar(s);
+    holder.position.set((i - 2.5) * 0.5, -0.10, -1.35);
+    scene.add(holder);
+    const b2 = new THREE.Box3().setFromObject(holder);
+    const sz2 = new THREE.Vector3(); b2.getSize(sz2);
+    out.push(`${f.split('/').pop()} rot${(rots2[k] * 180 / Math.PI).toFixed(0)} size=${sz2.toArray().map(v => v.toFixed(2)).join(',')}`);
+    i++;
+  }
+  }
+  r.render(scene, cam);
+  const pre = document.createElement('pre'); pre.id = 'out';
+  pre.style.cssText = 'position:fixed;left:0;top:0;color:#0f0;background:#000;font-size:11px';
+  pre.textContent = out.join('\n'); document.body.appendChild(pre);
+})();
+</script></body></html>

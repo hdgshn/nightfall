@@ -9,7 +9,7 @@ export const WEAPONS = {
     id: 'akm', name: 'AKM', type: 'ASSAULT RIFLE', model: 'assets/models/akm.glb',
     mag: 30, reserve: 210, rpm: 600, dmg: 27, auto: true, pellets: 1,
     spread: 0.0075, adsSpread: 0.0018, recoil: 0.019, recoilY: 0.006,
-    range: 220, sound: 'akm', reloadTime: 2.1, adsFov: 62, scope: false,
+    range: 220, sound: 'akm', reloadTime: 2.1, adsFov: 62, scope: false, rotY: -Math.PI / 2,
     desc: '7.62 battle rifle. Hard hitting, kicks like a mule, unforgiving on full auto.',
     stats: { dmg: 78, rate: 62, acc: 55, mob: 60 },
   },
@@ -17,7 +17,7 @@ export const WEAPONS = {
     id: 'sniper', name: 'AWM', type: 'SNIPER RIFLE', model: 'assets/models/sniper.glb',
     mag: 5, reserve: 35, rpm: 48, dmg: 135, auto: false, pellets: 1,
     spread: 0.02, adsSpread: 0.0002, recoil: 0.06, recoilY: 0.012,
-    range: 600, sound: 'sniper', reloadTime: 2.9, adsFov: 16, scope: true,
+    range: 600, sound: 'sniper', reloadTime: 2.9, adsFov: 16, scope: true, rotY: Math.PI / 2,
     desc: 'Bolt action, .338. One shot drops a walker. Hold your breath on the scope.',
     stats: { dmg: 100, rate: 18, acc: 96, mob: 30 },
   },
@@ -25,7 +25,7 @@ export const WEAPONS = {
     id: 'shotgun', name: 'M870', type: 'PUMP SHOTGUN', model: 'assets/models/shotgun.glb',
     mag: 6, reserve: 54, rpm: 72, dmg: 19, auto: false, pellets: 9,
     spread: 0.055, adsSpread: 0.038, recoil: 0.045, recoilY: 0.01,
-    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false,
+    range: 45, sound: 'shotgun', reloadTime: 2.6, adsFov: 68, scope: false, rotY: -Math.PI / 2,
     desc: '12 gauge. Nine pellets, room clearing close range. Useless past 40 metres.',
     stats: { dmg: 92, rate: 26, acc: 30, mob: 72 },
   },
@@ -196,14 +196,14 @@ export class Weapons {
       root.position.sub(center);
       const holder = new THREE.Group();
       holder.add(root);
-      if (size.x > size.z) holder.rotation.y = -Math.PI / 2; // make it point along Z
+      holder.rotation.y = def.rotY || 0;
       // scale so the weapon is roughly 1.05 m long
       const spanXZ = Math.max(size.x, size.z);
       const longest = Math.max(spanXZ, size.y);
-      const s = 0.42 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
+      const s = 0.58 / (size.y > spanXZ * 2.5 ? spanXZ : longest);
       holder.scale.setScalar(s);
       // push the model forward so the stock sits at the pivot origin
-      const lengthAlongZ = size.x > size.z ? size.x : size.z;
+      const lengthAlongZ = Math.abs(def.rotY) > 1 ? size.x : size.z;
       root.position.z -= lengthAlongZ / 2;
       // material pass: make it read as steel + wood + polymer
       root.traverse((o) => {
@@ -398,20 +398,20 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.19, -0.16, -0.52),
-      rot: new THREE.Euler(0.015, -0.05, 0.02),
+      pos: new THREE.Vector3(0.175, -0.135, -0.30),
+      rot: new THREE.Euler(0.012, -0.045, 0.015),
     };
     const ads = {
-      pos: new THREE.Vector3(0.0, -0.10, -0.38),
+      pos: new THREE.Vector3(0.0, -0.062, -0.26),
       rot: new THREE.Euler(0.0, 0.0, 0.0),
     };
     if (def.id === 'sniper') {
-      hip.pos.set(0.16, -0.155, -0.42);
-      ads.pos.set(0.0, -0.082, -0.34);
+      hip.pos.set(0.175, -0.14, -0.31);
+      ads.pos.set(0.0, -0.068, -0.27);
     }
     if (def.id === 'shotgun') {
-      hip.pos.set(0.155, -0.15, -0.40);
-      ads.pos.set(0.0, -0.078, -0.34);
+      hip.pos.set(0.175, -0.138, -0.30);
+      ads.pos.set(0.0, -0.064, -0.26);
     }
     // reload dip
     const reloadK = s.reloading ? Math.sin(clamp(s.reloadT / s.reloadDur, 0, 1) * Math.PI) : 0;
