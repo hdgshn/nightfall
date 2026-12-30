@@ -1,5 +1,5 @@
 /* NIGHTFALL service worker: offline shell + runtime cache for the game payload */
-const CACHE = 'nightfall-v2';
+const CACHE = 'nightfall-v3';
 const SHELL = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/main.js', './js/world.js', './js/player.js', './js/weapons.js', './js/enemies.js',
@@ -40,6 +40,22 @@ self.addEventListener('fetch', (e) => {
       } catch (err) {
         const c = await caches.open(CACHE);
         return (await c.match('./index.html')) || (await c.match('./')) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // code and styles: network first so a deploy is picked up on the next load,
+  // falling back to the cache when offline
+  if (/\.(?:js|css)$/.test(url.pathname)) {
+    e.respondWith((async () => {
+      const c = await caches.open(CACHE);
+      try {
+        const net = await fetch(req);
+        if (net && net.status === 200) c.put(req, net.clone());
+        return net;
+      } catch (err) {
+        return (await c.match(req)) || Response.error();
       }
     })());
     return;
