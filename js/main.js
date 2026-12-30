@@ -123,7 +123,7 @@ class Game {
   startRun() {
     this.audio.init(); this.audio.resume();
     this.autoQ = { n: 0, sum: 0 };
-    this.player.spawn(0, 13, Math.PI); // mid-block: spawning on a crosswalk put a white stripe across the whole screen
+    this.player.spawn(1.7, 13, Math.PI); // off the painted centre line: standing on it put a white bar up the middle of the screen
     this.enemies.clear();
     this.wave = 0;
     this.kills = 0;

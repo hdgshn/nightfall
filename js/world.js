@@ -116,7 +116,7 @@ export class World {
     M.darkMetal = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.55, metalness: 0.75 });
     M.metal = new THREE.MeshStandardMaterial({ color: 0x8a9099, roughness: 0.42, metalness: 0.85 });
     M.rubber = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.95 });
-    M.paint = new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.8 });
+    M.paint = new THREE.MeshStandardMaterial({ color: 0x8f8f88, roughness: 0.92 });
     M.paintY = new THREE.MeshStandardMaterial({ color: 0xd8b53a, roughness: 0.8 });
     M.lampOn = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd9a0, emissiveIntensity: 5.5, roughness: 0.4 });
     M.redLight = new THREE.MeshStandardMaterial({ color: 0xff3a2a, emissive: 0xff2a10, emissiveIntensity: 3.5 });
