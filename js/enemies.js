@@ -127,12 +127,27 @@ export class Enemies {
       glow.position.set(0, 0.05 * k, 0.1 * k);
       head.add(glow);
     }
+// A death clip that animates bone .scale on this rig (LowerLegL/R) blows the
+// corpse up into a flat slab, because those bones carry a huge rest scale.
+// Play the death pose without its scale tracks so it only rotates/translates.
+const _noScaleClips = new WeakMap();
+function stripScaleTracks(clip) {
+  let c = _noScaleClips.get(clip);
+  if (!c) {
+    c = clip.clone();
+    c.name = clip.name;
+    c.tracks = c.tracks.filter((t) => !t.name.endsWith('.scale'));
+    _noScaleClips.set(clip, c);
+  }
+  return c;
+}
+
     const mixer = new THREE.AnimationMixer(clone);
     const actions = {};
     for (const key of Object.keys(t.clips)) {
       const clip = findClip(proto.animations, t.clips[key]);
       if (clip) {
-        const a = mixer.clipAction(clip);
+        const a = mixer.clipAction(key === 'death' ? stripScaleTracks(clip) : clip);
         a.enabled = true;
         actions[key] = a;
       }
@@ -211,8 +226,16 @@ export class Enemies {
       e.dead = true;
       e.state = 'dead';
       e.deadT = 0;
-      this._play(e, 'death', 0.12);
-      if (e.actions.death) e.actions.death.timeScale = 1.2;
+      // The model's own Death clip collapses this rig into a flat pancake
+      // (mesh spreads 3.6 m wide and sinks into the road), so freeze the last
+      // standing pose and topple the whole body over instead.
+      const idle = e.actions.idle;
+      if (idle) {
+        idle.reset(); idle.setLoop(THREE.LoopOnce, 1); idle.clampWhenFinished = true;
+        idle.play(); idle.time = 0.25; idle.paused = true; e.current = idle;
+      } else if (e.current) { e.current.paused = true; }
+      e.fallSign = Math.random() < 0.5 ? 1 : -1;
+      e.fallLift = (e.def && e.def.height ? e.def.height : 1.8) * 0.16;
       this.kills++;
       this.audio.growl(0.5);
       return true;
@@ -280,7 +303,11 @@ export class Enemies {
 
       if (e.dead) {
         e.deadT += dt;
-        if (e.deadT > 6) {
+        const k = Math.min(1, e.deadT / 0.55);
+        const s = k * k * (3 - 2 * k);
+        e.root.rotation.set((e.fallSign || 1) * (Math.PI / 2 - 0.10) * s, e.yaw, 0, 'YXZ');
+        e.root.position.y = e.pos.y + (e.fallLift || 0.3) * s;
+        if (e.deadT > 8) {
           this.root.remove(e.root);
           this.list.splice(i, 1);
         }
