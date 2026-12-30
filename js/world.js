@@ -141,7 +141,7 @@ export class World {
     const hdr = await rgbe.loadAsync('assets/hdr/sky.hdr');
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     scene.background = hdr;
-    scene.backgroundIntensity = 0.42;
+    scene.backgroundIntensity = 0.30;
     const env = pmrem.fromEquirectangular(hdr);
     scene.environment = env.texture;
     scene.environmentIntensity = 0.55;
