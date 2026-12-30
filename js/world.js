@@ -1,6 +1,7 @@
 // NIGHTFALL — world: dead city, sky, lights, props
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Collider, NavGrid, rand, randInt, pick, clamp, lerp, mulberry32 } from './utils.js';
 import { facadeMaterial, glowTexture, smokeTexture, signTexture } from './textures.js';
 
@@ -346,7 +347,7 @@ export class World {
     return rects;
   }
 
-  _streetProps() {
+  async _streetProps() {
     const buckets = {};
     const push = (k, g) => { (buckets[k] = buckets[k] || []).push(g); };
     const rnd = this.rng;
@@ -536,27 +537,67 @@ export class World {
     }
     if (awnings.length) { const m = new THREE.Mesh(mergeGeometries(awnings, false), this.mats.awning); m.castShadow = true; this.root.add(m); }
 
-    // ---- parked / wrecked cars along the curbs ----
-    const carBody = [], carGlass = [], carBurnt = [];
+    // ---- parked / wrecked cars along the curbs (real sedan + SUV models) ----
+    const carLoader = new GLTFLoader();
+    const carTemplates = [];
+    for (const spec of [{ file: 'assets/models/car_sedan.glb', len: 4.68 }, { file: 'assets/models/car_suv.glb', len: 4.62 }]) {
+      try {
+        const g = await carLoader.loadAsync(spec.file);
+        const root = g.scene;
+        root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        const bb = new THREE.Box3().setFromObject(root);
+        const size = bb.getSize(new THREE.Vector3());
+        const s = spec.len / Math.max(size.x, size.z);
+        const holder = new THREE.Group();
+        root.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+        holder.add(root);
+        holder.scale.setScalar(s);
+        carTemplates.push(holder);
+      } catch (e) { console.warn('car model failed', spec.file, e); }
+    }
+    const carPaint = [0x2f3a45, 0x6b7076, 0x8d2f2f, 0x27404f, 0xb9b6ae, 0x3c4a34, 0x5a4632, 0x9c9a92];
+    const makeCar = (template, burnt, colorHex) => {
+      const car = template.clone(true);
+      let body = null, bodyCount = -1;
+      car.traverse((o) => {
+        if (!o.isMesh) return;
+        if (/wheel|tyre|tire/i.test(o.name)) return;
+        const n = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+        if (n > bodyCount) { bodyCount = n; body = o; }
+      });
+      if (burnt) {
+        car.traverse((o) => {
+          if (!o.isMesh) return;
+          o.material = new THREE.MeshStandardMaterial({ color: 0x1d1a17, roughness: 0.95, metalness: 0.05 });
+        });
+      } else if (body) {
+        body.material = body.material.clone();
+        body.material.color = new THREE.Color(colorHex);
+        body.material.metalness = 0.6;
+        body.material.roughness = 0.34;
+      }
+      return car;
+    };
+    const CAR_CAP = 150;
     const addCar = (x, z, yaw, burnt) => {
-      const L = rand(4.0, 4.9), Wd = rand(1.75, 2.0), H = 0.72;
-      const b = new THREE.BoxGeometry(L, H, Wd); b.rotateY(yaw); b.translate(x, 0.55, z);
-      (burnt ? carBurnt : carBody).push(b);
-      const cab = new THREE.BoxGeometry(L * 0.52, 0.62, Wd * 0.9);
-      cab.rotateY(yaw); cab.translate(x, 1.18, z);
-      (burnt ? carBurnt : carGlass).push(cab);
-      for (const pair of [[-L * 0.33, -Wd * 0.48], [L * 0.33, -Wd * 0.48], [-L * 0.33, Wd * 0.48], [L * 0.33, Wd * 0.48]]) {
-        const ox = pair[0], oz = pair[1];
-        const wx = x + Math.cos(yaw) * ox - Math.sin(yaw) * oz;
-        const wz = z + Math.sin(yaw) * ox + Math.cos(yaw) * oz;
-        const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.22, 8);
-        wg.rotateZ(Math.PI / 2); wg.rotateY(yaw); wg.translate(wx, 0.33, wz);
-        carBurnt.push(wg);
+      if ((this.cars ? this.cars.length : 0) >= CAR_CAP) return;
+      const L = rand(4.5, 4.85), Wd = rand(1.82, 1.95);
+      const gy = this.groundHeightAt(x, z);
+      if (carTemplates.length) {
+        const tpl = carTemplates[randInt(0, carTemplates.length - 1)];
+        const car = makeCar(tpl, burnt, pick(carPaint));
+        const k = L / (4.6 * tpl.scale.x);
+        car.scale.multiplyScalar(k);
+        car.position.set(x, gy, z);
+        car.rotation.y = yaw - Math.PI / 2 + rand(-0.05, 0.05);
+        car.userData.burnt = !!burnt;
+        this.root.add(car);
+        (this.cars || (this.cars = [])).push(car);
       }
       const cs = Math.cos(yaw), sn = Math.sin(yaw);
       const hx = Math.abs(cs) * L / 2 + Math.abs(sn) * Wd / 2;
       const hz = Math.abs(sn) * L / 2 + Math.abs(cs) * Wd / 2;
-      this.collider.add(x - hx, z - hz, x + hx, z + hz, 0, 1.5);
+      this.collider.add(x - hx, z - hz, x + hx, z + hz, 0, 1.6);
     };
     for (const bl of this.blocks) {
       for (const side of [-1, 1]) {
@@ -576,9 +617,7 @@ export class World {
         }
       }
     }
-    if (carBody.length) { const m = new THREE.Mesh(mergeGeometries(carBody, false), this.mats.carPaint); m.castShadow = true; m.receiveShadow = true; this.root.add(m); }
-    if (carGlass.length) { const m = new THREE.Mesh(mergeGeometries(carGlass, false), this.mats.glassBroken); m.castShadow = true; this.root.add(m); }
-    if (carBurnt.length) { const m = new THREE.Mesh(mergeGeometries(carBurnt, false), this.mats.burnt); m.castShadow = true; m.receiveShadow = true; this.root.add(m); }
+
 
     // ---- burning barrels with fire + smoke ----
     const fireTex = glowTexture();
