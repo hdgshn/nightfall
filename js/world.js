@@ -606,6 +606,7 @@ export class World {
     const CAR_CAP = 260;
     const addCar = (x, z, yaw, burnt) => {
       if ((this.cars ? this.cars.length : 0) >= CAR_CAP) return;
+      if (Math.hypot(x - 0, z - 13) < 9) return; // keep the spawn point clear
       const L = rand(4.5, 4.85), Wd = rand(1.82, 1.95);
       const gy = this.groundHeightAt(x, z);
       if (carTemplates.length) {
