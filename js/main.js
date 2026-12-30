@@ -384,8 +384,15 @@ class Game {
       // third person: pull back and up behind the car so he can see where he is going
       const v = this.vehicle.current;
       const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
-      this.camera.position.set(v.pos.x - fx * 6.6, v.pos.y + 2.75, v.pos.z - fz * 6.6);
-      this.camera.lookAt(v.pos.x + fx * 5.5, v.pos.y + 1.05, v.pos.z + fz * 5.5);
+      // distance from the car's own size, so a long SUV and a small sedan both frame well
+      if (!v.camLen) {
+        const bb = new THREE.Box3().setFromObject(v.root);
+        const sz = bb.getSize(new THREE.Vector3());
+        v.camLen = Math.max(sz.x, sz.z) || 4.7;
+      }
+      const back = v.camLen * 1.55, up = v.camLen * 0.62;
+      this.camera.position.set(v.pos.x - fx * back, v.pos.y + up, v.pos.z - fz * back);
+      this.camera.lookAt(v.pos.x + fx * v.camLen * 1.2, v.pos.y + 1.05, v.pos.z + fz * v.camLen * 1.2);
       this.camera.rotation.z = 0;
     }
     this.weapons.update(dt, inp, this.enemies);
