@@ -35,6 +35,7 @@ class Game {
     this.testCar = _tq.get('car');
     this.harnessVehCam = _tq.get('vehcam');
     this.testSteer = parseFloat(_tq.get('steer') || '0');
+    this.testWpn = _tq.get('w');
     const canvas = document.getElementById('gl');
     const touchDev = isTouch();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !touchDev, powerPreference: 'high-performance', alpha: false, preserveDrawingBuffer: location.search.includes('test=') });
@@ -317,6 +318,17 @@ class Game {
   }
 
   _updatePlaying(dt, t) {
+    // harness: select the requested weapon once its rig has actually loaded, and
+    // keep the id on screen so a capture can never silently show the wrong gun
+    if (this.testWpn && this.weapons && this.weapons.rigs && this.weapons.rigs[this.testWpn]) {
+      if (this.weapons.state.current !== this.testWpn) this.weapons.select(this.testWpn);
+      if (!this._wpnTag) {
+        this._wpnTag = document.createElement('div');
+        this._wpnTag.style.cssText = 'position:fixed;left:4px;bottom:60px;z-index:99999;color:#0f0;background:#000;font:11px monospace;padding:3px';
+        document.body.appendChild(this._wpnTag);
+      }
+      this._wpnTag.textContent = 'RIG ' + this.weapons.state.current + ' ' + ((this.weapons.def && this.weapons.def.model) || '');
+    }
     const inp = this.ui.input;
     if (!this.vehicle) this.vehicle = new Vehicle(this.world, this.audio);
     // ---- auto quality: watch real frame time for the first few seconds and
