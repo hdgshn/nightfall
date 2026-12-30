@@ -131,33 +131,44 @@ export class UI {
   _bindTouch() {
     const inp = this.input;
     const stickZone = $('stick-zone'), base = $('stick-base'), knob = $('stick-knob'), look = $('look-zone');
-    let stickId = null, originX = 0, originY = 0;
-    const R = 60;
+    let stickId = null;
+    // fixed-base stick: the base never moves, the knob travels from its centre.
+    const MAX_R = 46;   // knob travel in px (base is 132 px wide)
+    const DEAD = 6;     // dead zone in px before any input registers
 
+    const centre = () => {
+      const r = base.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const applyStick = (cx, cy) => {
+      const c = centre();
+      let dx = cx - c.x, dy = cy - c.y;
+      const d = Math.hypot(dx, dy);
+      const clamped = Math.min(d, MAX_R);
+      if (d > 0.0001) { dx = (dx / d) * clamped; dy = (dy / d) * clamped; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      if (clamped <= DEAD || d < 0.0001) { inp.moveX = 0; inp.moveZ = 0; return; }
+      // analog magnitude, smooth from the dead zone to full deflection, direction preserved
+      const mag = (clamped - DEAD) / (MAX_R - DEAD);
+      const ux = dx / clamped, uy = dy / clamped;
+      inp.moveX = ux * mag;   // screen right  = +X = strafe right
+      inp.moveZ = uy * mag;   // screen down   = +Z = walk backward (matches the keyboard W/S convention)
+    };
     const startStick = (e) => {
       const t = e.changedTouches ? e.changedTouches[0] : e;
       stickId = t.identifier ?? 'mouse';
-      const rect = stickZone.getBoundingClientRect();
-      originX = t.clientX; originY = t.clientY;
-      base.style.display = 'block';
-      base.style.left = (t.clientX - rect.left) + 'px';
-      base.style.bottom = (rect.bottom - t.clientY) + 'px';
-      knob.style.transform = 'translate(-50%,-50%)';
       inp.touchActive = true;
+      applyStick(t.clientX, t.clientY);
     };
     const moveStick = (e) => {
       if (stickId === null) return;
       const t = Array.from(e.changedTouches || [e]).find((x) => (x.identifier ?? 'mouse') === stickId);
       if (!t) return;
-      let dx = t.clientX - originX, dy = t.clientY - originY;
-      const d = Math.hypot(dx, dy);
-      if (d > R) { dx = (dx / d) * R; dy = (dy / d) * R; }
-      knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-      inp.moveX = dx / R;
-      inp.moveZ = dy / R;
+      applyStick(t.clientX, t.clientY);
     };
     const endStick = () => {
-      stickId = null; base.style.display = 'none';
+      stickId = null;
+      knob.style.transform = 'translate(0px, 0px)';
       inp.moveX = 0; inp.moveZ = 0; inp.touchActive = false;
     };
     stickZone.addEventListener('touchstart', (e) => { e.preventDefault(); startStick(e); }, { passive: false });
