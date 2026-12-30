@@ -218,42 +218,50 @@ export class Weapons {
       const grp = new THREE.Group();
       grp.position.copy(hand);
       grp.scale.setScalar(AS);
+      {
+        const mm0 = new THREE.Matrix4().lookAt(V(0, 0, 0), fwd.clone().normalize(), up.clone().normalize());
+        grp.quaternion.setFromRotationMatrix(mm0);
+      }
       const inner = new THREE.Group();
       grp.add(inner);
       grp.userData.inner = inner;
       // a hand, not a mitten: smaller palm, fingers curled round the grip
-      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0195, 0.044, 4, 12), glove);
+      const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0250, 0.050, 4, 12), glove);
       palm.scale.set(1.0, 1.0, 0.72);
       palm.rotation.x = Math.PI / 2;
       palm.position.set(side * 0.004, 0, -0.004);
       inner.add(palm);
       for (let i = 0; i < 4; i++) {
-        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.030, 3, 8), glove2);
+        const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.034, 3, 8), glove2);
         f.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.004, -0.030);
         f.rotation.set(1.35, 0, 0);
         inner.add(f);
-        const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0072, 0.016, 3, 8), glove2);
+        const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.0092, 0.019, 3, 8), glove2);
         tip.position.set(side * 0.004 + (i - 1.5) * 0.0135, -0.016, -0.044);
         tip.rotation.set(2.35, 0, 0);
         inner.add(tip);
       }
-      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.038, 3, 8), glove2);
+      const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0130, 0.042, 3, 8), glove2);
       th.position.set(-0.024 * side, 0.004, -0.026);
       th.rotation.set(1.15, 0.20 * side, 0.95 * side);
       inner.add(th);
       for (let i = 0; i < 4; i++) {
-        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0098, 8, 6), glove2);
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(0.0120, 8, 6), glove2);
         kn.position.set(side * 0.004 + (i - 1.5) * 0.0135, 0.008, -0.018);
         inner.add(kn);
       }
+      // The elbow is given in the weapon's space. The arm group is rotated so its
+      // local -Z points along `fwd`, so the elbow offset has to be brought into
+      // that rotated frame first; using it raw sent forearms off at whatever
+      // angle the hand happened to face.
       const le = elbow.clone().sub(hand).divideScalar(AS);
       const c1 = le.clone().multiplyScalar(0.22);
       // wrist then forearm, tapering: narrow at the wrist, widest at the elbow,
       // so the arm is a limb and not a uniform stick
-      limb(inner, V(0, 0, 0), c1, 0.0160, 0.0195, glove);
-      limb(inner, c1, le, 0.0205, 0.0155, sleeve);
+      limb(inner, V(0, 0, 0), c1, 0.0125, 0.0150, glove);
+      limb(inner, c1, le, 0.0158, 0.0122, sleeve);
       const cdir = le.clone().normalize();
-      const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0225, 0.0200, 0.034, 14), cuff);
+      const cuffRing = new THREE.Mesh(new THREE.CylinderGeometry(0.0172, 0.0152, 0.030, 14), cuff);
       cuffRing.position.copy(c1).addScaledVector(cdir, 0.006);
       cuffRing.quaternion.setFromUnitVectors(V(0, 1, 0), cdir);
       inner.add(cuffRing);
@@ -291,8 +299,29 @@ export class Weapons {
     const frontB = boxOf((n) => /^front/i.test(n));
     const gripPt = trigB ? centre(trigB).add(new THREE.Vector3(0.006, -0.030, 0.028)) : V(0.030, -0.020, 0.105);
     const hgPt = frontB ? centre(frontB).add(new THREE.Vector3(0, -0.026, 0)) : V(-0.014, 0.004, -0.098);
-    arm(gripPt, gripPt.clone().add(new THREE.Vector3(0.235, -0.190, 0.075)), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
-    arm(hgPt, hgPt.clone().add(new THREE.Vector3(-0.205, -0.175, 0.085)), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
+    // the barrel line, measured from the meshes: grip/front boxes give the
+    // direction the gun actually points in pivot space. The pose is then rotated
+    // so this line lands on the camera ray, instead of guessing an angle.
+    {
+      const allB = boxOf(() => true);
+      let dir = null;
+      if (allB && frontB) dir = centre(frontB).sub(allB.getCenter(new THREE.Vector3()));
+      else if (allB) {
+        const sz = allB.getSize(new THREE.Vector3());
+        dir = sz.z >= sz.x && sz.z >= sz.y ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(1, 0, 0);
+        if (frontB && centre(frontB).clone().sub(allB.getCenter(new THREE.Vector3())).dot(dir) < 0) dir.negate();
+      }
+      rig.barrelDir = (dir && dir.length() > 1e-4) ? dir.normalize() : new THREE.Vector3(0, 0, -1);
+      rig.aimOrigin = allB ? allB.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+      // the model's own up: the grip hangs under the barrel, so centre-minus-grip
+      // points up in the gun's frame. Without this the roll was free and the gun
+      // lay on its side.
+      const upRaw = trigB && allB ? allB.getCenter(new THREE.Vector3()).sub(centre(trigB)) : new THREE.Vector3(0, 1, 0);
+      upRaw.sub(rig.barrelDir.clone().multiplyScalar(upRaw.dot(rig.barrelDir)));
+      rig.upDir = upRaw.lengthSq() > 1e-6 ? upRaw.normalize() : new THREE.Vector3(0, 1, 0);
+    }
+    arm(gripPt, gripPt.clone().add(new THREE.Vector3(0.055, -0.150, 0.055)), V(-0.92, -0.30, -0.25), V(0, 1, 0), 1);
+    arm(hgPt, hgPt.clone().add(new THREE.Vector3(-0.045, -0.140, 0.060)), V(0.52, 0.58, -0.26), V(0, 0, -1), -1);
     g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
     rig.pivot.add(g);
     rig.arms = g;
@@ -772,8 +801,8 @@ export class Weapons {
     s.kickRot = damp(s.kickRot, 0, 10, dt);
 
     const hip = {
-      pos: new THREE.Vector3(0.060, -0.150, -0.68),
-      rot: new THREE.Euler(0.050, 0.330, -0.030),
+      pos: new THREE.Vector3(0.074, -0.182, -0.57),
+      rot: new THREE.Euler(0.020, 0.105, -0.020),
     };
     const ads = {
       // eye sits just over the receiver so the iron sights line up on the crosshair
@@ -831,15 +860,44 @@ export class Weapons {
     // it back onto the aim ray at CONVERGE metres; the shot itself is always the
     // camera ray, so this is what makes barrel and rounds agree. Fade it out at
     // full aim so the sights stay true when looking down them.
+    // Rotate the measured barrel line onto the camera ray. Adding a yaw guess to
+    // a pose that was already canted left is what left the muzzle up and to the
+    // left of the crosshair; this works from the model's own barrel direction.
     const CONVERGE = 14;
-    const convK = 1 - s.ads;
-    rot.y += Math.atan2(pos.x, CONVERGE) * convK;
-    rot.x += Math.atan2(-pos.y, CONVERGE) * convK;
+    const qBase = new THREE.Quaternion().setFromEuler(rot);
+    const bDir = (rig.barrelDir ? rig.barrelDir.clone() : new THREE.Vector3(0, 0, -1)).applyQuaternion(qBase).normalize();
+    const rayPt = new THREE.Vector3(0, 0, -CONVERGE).sub(pos).normalize();
+    const qFix = new THREE.Quaternion().setFromUnitVectors(bDir, rayPt);
+    const fixK = 1 - s.ads;
+    const qId = new THREE.Quaternion();
+    // align the measured barrel AND the measured up, so the gun cannot roll onto
+    // its side while the barrel is on the ray
+    const upBase = (rig.upDir ? rig.upDir.clone() : new THREE.Vector3(0, 1, 0)).applyQuaternion(qBase).normalize();
+    upBase.sub(bDir.clone().multiplyScalar(upBase.dot(bDir)));
+    let qAlign = qFix.clone();
+    if (upBase.lengthSq() > 1e-6) {
+      upBase.normalize();
+      const upAfter = upBase.clone().applyQuaternion(qFix);
+      const a = upAfter.clone().sub(rayPt.clone().multiplyScalar(upAfter.dot(rayPt)));
+      const bU = new THREE.Vector3(0, 1, 0).sub(rayPt.clone().multiplyScalar(rayPt.y));
+      if (a.lengthSq() > 1e-6 && bU.lengthSq() > 1e-6) {
+        a.normalize(); bU.normalize();
+        const ang = Math.atan2(a.clone().cross(bU).dot(rayPt), a.dot(bU));
+        qAlign.premultiply(new THREE.Quaternion().setFromAxisAngle(rayPt, ang));
+      }
+    }
+    const qBlend = qId.slerp(qAlign, fixK);
+    const qOut = qBlend.multiply(qBase);
     rig.pivot.position.copy(pos);
-    rig.pivot.rotation.copy(rot);
+    rig.pivot.quaternion.copy(qOut);
+    if (rig.aimDebug) {
+      rig.aimDebug.barrel = bDir.toArray().map(v => +v.toFixed(3));
+      rig.aimDebug.ray = rayPt.toArray().map(v => +v.toFixed(3));
+      rig.aimDebug.fixK = +fixK.toFixed(2);
+    }
     // a phone held upright has a narrow view: the rifle was eating the street
     const narrow = this.vmCam.aspect < 0.75;
-    rig.pivot.scale.setScalar(aimK * (narrow ? 0.90 : 1));
+    rig.pivot.scale.setScalar(aimK * (narrow ? 0.88 : 0.98));
     // view-model near plane: at full aim everything closer than ~24 cm is clipped
     // away, which removes the rear of the receiver from the sight picture
     const nearWant = lerp(0.012, 0.235, s.ads);

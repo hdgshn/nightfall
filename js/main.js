@@ -8,7 +8,7 @@ import { Audio } from './audio.js?v=18';
 import { Vehicle } from './vehicle.js?v=18';
 import { UI } from './ui.js?v=18';
 // single source of truth for the build string: bump on every ship
-export const BUILD = 'v23';
+export const BUILD = 'v24';
 import { clamp, damp, rand, isTouch, isMobileUA } from './utils.js?v=18';
 import { Net, newRoomCode, newSecret } from './net.js?v=18';
 import { Remotes } from './remote.js?v=18';
@@ -759,6 +759,66 @@ if (location.search.includes('test=')) {
       return;
     }
     await ticks(3);
+    if (location.search.includes('walkhold=1')) {
+      // the hold while walking: same pose the player sees when moving
+      if (game.state !== 'playing') {
+        document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+        game.startRun();
+        await ticks(14);
+        game.weapons.select(new URLSearchParams(location.search).get('w') || 'akm');
+        await ticks(10);
+      }
+      game.ui.input.keys = game.ui.input.keys || {};
+      game.ui.input.keys['KeyW'] = true;
+      await ticks(50);
+      document.title = 'WALK_READY';
+      return;
+    }
+    if (location.search.includes('aimtest=1')) {
+      // a wall at a known distance, a burst into it, and where the holes land on
+      // screen compared with the crosshair
+      if (game.state !== 'playing') {
+        document.querySelectorAll('.screen').forEach((el) => el.classList.add('hidden'));
+        game.startRun();
+        await ticks(14);
+        game.weapons.select(new URLSearchParams(location.search).get('w') || 'akm');
+        await ticks(10);
+      }
+      game.enemies.clear();
+      const D = parseFloat(new URLSearchParams(location.search).get('aimdist') || '8');
+      // turn to face the nearest real wall. Shots hit the world collider, not the
+      // scene graph, so a synthetic plane gets no bullet holes - this aims at a
+      // building that the collider actually knows about.
+      const col = game.weapons.world.collider;
+      let bestYaw = game.player.yaw, bestD = 0;
+      for (let a = 0; a < 96; a++) {
+        const y = (a / 96) * Math.PI * 2;
+        const dx = -Math.sin(y), dz = -Math.cos(y);
+        const d = col.raycastY(game.player.pos.x, game.player.pos.y + 1.6, game.player.pos.z, dx, 0, dz, 60);
+        if (d > 1.5 && d < 20 && (bestD === 0 || Math.abs(d - D) < Math.abs(bestD - D))) { bestD = d; bestYaw = y; }
+      }
+      game.player.yaw = bestYaw;
+      game.player.pitch = 0;
+      await ticks(6);
+      const fxS = game.fx || game.weapons.fx;
+      const before = fxS.decals.length;
+      game.ui.input.fire = true; await ticks(9); game.ui.input.fire = false;
+      await ticks(6);
+      const W = innerWidth, H = innerHeight;
+      const proj = (p) => { const v = p.clone().project(game.camera); return { x: Math.round((v.x + 1) / 2 * W), y: Math.round((1 - v.y) / 2 * H) }; };
+      const holes = fxS.decals.slice(before).map((d) => { const p = new THREE.Vector3(); d.mesh.getWorldPosition(p); return proj(p); });
+      const out = { dist: D, w: W, h: H, centre: { x: Math.round(W / 2), y: Math.round(H / 2) }, holes, errs: DIAG.errors.slice(0, 4) };
+      try {
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:6px;bottom:52px;z-index:99999;font:11px monospace;color:#0f0;background:rgba(0,0,0,.75);padding:4px;white-space:pre';
+        box.textContent = 'AIMTEST D=' + D + '  centre=' + out.centre.x + ',' + out.centre.y + '\n' +
+          holes.map((h, i) => 'hit' + i + ' ' + h.x + ',' + h.y + '  d=(' + (h.x - out.centre.x) + ',' + (h.y - out.centre.y) + ')').join('\n');
+        document.body.appendChild(box);
+      } catch (e) { }
+      try { await fetch('/probe', { method: 'POST', body: JSON.stringify(out) }); } catch (e) { }
+      document.title = 'AIM_READY';
+      return;
+    }
     if (location.search.includes('wpn=1')) {
       document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
       game.startRun();
