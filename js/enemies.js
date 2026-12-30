@@ -297,6 +297,8 @@ export class Enemies {
       // --- state machine ---
       if (e.stagger > 0) {
         // frozen in hit reaction
+      } else if (e.state === 'attack' && e.attackWindup > -0.2) {
+        // committed to the swing: never let the range check cancel a windup that already started
       } else if (dist < (e.type === 'brute' ? 2.6 : 1.9) && e.attackCd <= 0) {
         e.state = 'attack';
         e.attackCd = e.type === 'brute' ? 2.1 : 1.5;
