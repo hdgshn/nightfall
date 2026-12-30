@@ -71,6 +71,12 @@ export class UI {
           case 'back': this.show(this.prevScreen && this.prevScreen !== 'settings' ? this.prevScreen : 'menu'); break;
           case 'resume': this.game.resume(); break;
           case 'quit': this.game.quitToMenu(); break;
+          case 'pause': this.game.pause(); break;
+          case 'askquit': {
+            const pc = document.querySelector('.pause-card');
+            if (pc) pc.classList.toggle('confirming');
+            break;
+          }
           case 'retry': this.game.startRun(); break;
         }
       });
@@ -80,9 +86,14 @@ export class UI {
   show(id) {
     for (const s of this.screens) if (this.el[s]) this.el[s].classList.toggle('hidden', s !== id);
     if (id !== 'loading') this.current = id;
-    if (id === 'menu' || id === 'arsenal' || id === 'settings' || id === 'credits') {
+    if (id) {
+      // any screen (menu, pause, settings, dead...) owns the view: no HUD, no touch controls behind it
       this.hud.classList.add('hidden');
       this.touch.classList.add('hidden');
+    }
+    if (id !== 'pause') {
+      const pc = document.querySelector('.pause-card');
+      if (pc) pc.classList.remove('confirming');
     }
   }
 

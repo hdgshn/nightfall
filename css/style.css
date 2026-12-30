@@ -247,3 +247,25 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
   .tbtn#t-swap{width:46px;height:46px;right:182px;bottom:74px}
   .tbtn#t-sprint{width:46px;height:46px;right:82px;bottom:178px}
 }
+
+/* ---------- pause button + pause panel (phone-first, inside the safe area) ---------- */
+.pause-btn{position:absolute;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  width:44px;height:44px;padding:0;cursor:pointer;
+  top:calc(10px + env(safe-area-inset-top));inset-inline-end:calc(10px + env(safe-area-inset-right));
+  background:rgba(10,14,20,.55);border:1px solid rgba(255,255,255,.28);border-radius:10px;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.pause-btn span{display:block;width:3px;height:14px;background:#e8eef6;border-radius:1px}
+.pause-btn:active{background:rgba(255,106,26,.45);border-color:#fff}
+/* keep the wave box and killfeed clear of the button */
+#hud .hud-tr{padding-inline-end:calc(54px + env(safe-area-inset-right))}
+.pause-card{width:min(340px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow-y:auto;display:flex;flex-direction:column;
+  gap:clamp(8px,1.4vh,12px);padding:clamp(14px,2.6vh,22px);
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%)}
+.pmain{display:flex;flex-direction:column;gap:clamp(6px,1.2vh,10px)}
+.qconfirm{display:none;flex-direction:column;gap:10px}
+.qconfirm .qc-text{font-size:clamp(12px,3.2vw,14px);line-height:1.45;color:#c3ccd8;letter-spacing:.04em}
+.qconfirm .qc-row{display:flex;flex-wrap:wrap;gap:8px}
+.qconfirm .qc-row .mbtn{flex:1 1 130px;min-width:0}
+.pause-card.confirming .pmain{display:none}
+.pause-card.confirming .qconfirm{display:flex}

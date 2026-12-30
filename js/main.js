@@ -146,6 +146,7 @@ class Game {
     this.state = 'playing';
     this.ui.show(null);
     this.ui.hud.classList.remove('hidden');
+    if (isTouch()) this.ui.touch.classList.remove('hidden');
     if (!isTouch()) document.getElementById('gl').requestPointerLock();
   }
 
