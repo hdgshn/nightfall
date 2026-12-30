@@ -407,11 +407,63 @@ export class Weapons {
           }
         }
       });
+      // ---- iron sights: measure the top of the gun, then build a rear notch and a front post
+      {
+        base.updateMatrixWorld(true);
+        const inv = new THREE.Matrix4().copy(base.matrixWorld).invert();
+        const verts = [];
+        const vv = new THREE.Vector3();
+        root.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+          const pos = o.geometry.attributes.position;
+          o.updateMatrixWorld(true);
+          const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+          const step = Math.max(1, Math.floor(pos.count / 3500));
+          for (let i = 0; i < pos.count; i += step) {
+            vv.fromBufferAttribute(pos, i).applyMatrix4(m);
+            verts.push(vv.x, vv.y, vv.z);
+          }
+        });
+        const topAt = (zq, w) => {
+          let best = -1e9;
+          for (let i = 0; i < verts.length; i += 3) {
+            if (Math.abs(verts[i + 2] - zq) <= w && verts[i + 1] > best) best = verts[i + 1];
+          }
+          return best > -1e8 ? best : 0;
+        };
+        const zF = shifted.min.z, zB = shifted.max.z, L = Math.max(0.2, zB - zF);
+        const zNotch = zF + 0.66 * L;   // rear of the receiver
+        const zPost = zF + 0.20 * L;    // gas block / front sight base
+        const yN = topAt(zNotch, L * 0.035), yP = topAt(zPost, L * 0.035);
+        const yS = Math.max(yN, yP) + 0.012;   // sight line 12 mm over the receiver top, AK-style
+        const steel = new THREE.MeshStandardMaterial({ color: 0x24262a, metalness: 0.86, roughness: 0.34, emissive: 0x0d0e10, emissiveIntensity: 1 });
+        const blk = (w, h, d, x, y, z) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(h, 0.0035), d), steel);
+          m.position.set(x, y, z);
+          m.castShadow = false; m.frustumCulled = false;
+          base.add(m);
+          return m;
+        };
+        // rear notch: floor plate plus two ears with a gap the front post sits in
+        blk(0.012, 0.003, 0.010, 0, yN + 0.0015, zNotch);
+        const earH = Math.max(0.007, yS - yN);
+        blk(0.0018, earH, 0.008, 0.0045, yN + earH * 0.5, zNotch);
+        blk(0.0018, earH, 0.008, -0.0045, yN + earH * 0.5, zNotch);
+        // front post on a small base, its tip level with the notch shoulders
+        const postH = Math.max(0.010, yS - yP);
+        blk(0.008, 0.004, 0.009, 0, yP + 0.002, zPost);
+        blk(0.0022, postH, 0.005, 0, yP + postH * 0.5, zPost);
+        this.rigsSights = this.rigsSights || {};
+        this.rigsSights[k] = {
+          x: base.position.x, y: base.position.y + yS,
+          zNotch, zPost, yS, yN, yP, zF, zB, L,
+        };
+      }
       const pivot = new THREE.Group();
       pivot.add(base);
       pivot.visible = false;
       this.scene.add(pivot);
-      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D() };
+      this.rigs[k] = { pivot, base, holder, root, size, def, muzzle: new THREE.Object3D(), sight: (this.rigsSights && this.rigsSights[k]) || null };
       // muzzle marker at the front tip, in pivot space
       const mz = new THREE.Object3D();
       mz.position.set(0, (shifted.min.y + shifted.max.y) / 2, shifted.min.z - 0.015);
@@ -600,6 +652,13 @@ export class Weapons {
     if (def.id === 'shotgun') {
       hip.pos.set(0.185, -0.152, -0.52);
       ads.pos.set(0.006, 0.012, -0.58);
+    }
+    // aim pose anchored to the modelled iron sights: the notch sits EYE metres
+    // in front of the camera and the post lines up behind it on the axis
+    if (rig.sight && !def.scope) {
+      const EYE = 0.185;
+      ads.pos.set(-rig.sight.x, -rig.sight.y, -EYE - rig.sight.zNotch);
+      ads.rot.set(0, 0, 0);
     }
     // keep the gun inside the frame on tall phone screens (narrow aspect)
     {
