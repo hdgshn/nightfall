@@ -170,9 +170,17 @@ export class Vehicle {
       const c1 = root.worldToLocal(bb.min.clone()), c2 = root.worldToLocal(bb.max.clone());
       bMin = Math.min(bMin, c1.z, c2.z); bMax = Math.max(bMax, c1.z, c2.z);
     });
-    const frontAtNeg = axles.length >= 2
-      ? Math.abs(axles[0].z - bMin) > Math.abs(axles[axles.length - 1].z - bMax)
-      : true;
+    // Prefer the model's own wheel names when it has them: the overhang
+    // heuristic ties on the SUV (0.57 m rear vs 0.58 m front) and sent it down
+    // the road tail-first. A mesh called Front* is a fact; an overhang is a guess.
+    const namedF = local.filter((f) => /front/i.test(f.mesh.name || '')).map((f) => f.l.z);
+    const namedB = local.filter((f) => /back|rear/i.test(f.mesh.name || '')).map((f) => f.l.z);
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const frontAtNeg = namedF.length && namedB.length
+      ? mean(namedF) < mean(namedB)
+      : axles.length >= 2
+        ? Math.abs(axles[0].z - bMin) > Math.abs(axles[axles.length - 1].z - bMax)
+        : true;
 
     const wheels = [];
     for (const a of axles) {
